@@ -7,12 +7,11 @@ import {
   getDeadLetterQueue,
 } from "../src/queue/extraction";
 import { closeRedisConnection, getRedisConnection } from "../src/queue/connection";
+import { processExtraction } from "./process-extraction";
 
 const worker = new Worker<ExtractionJobData>(
   EXTRACTION_QUEUE_NAME,
-  async (job) => {
-    throw new Error(`Extraction pipeline is not configured for job ${job.id}.`);
-  },
+  async (job) => processExtraction(job.data),
   {
     connection: getRedisConnection(),
     concurrency: 2,

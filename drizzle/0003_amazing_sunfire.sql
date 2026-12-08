@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "extraction_runs_tenant_document_template_idx" ON "extraction_runs" USING btree ("tenant_id","document_id","template_id");

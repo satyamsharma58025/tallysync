@@ -155,6 +155,7 @@ export const extractionRuns = pgTable("extraction_runs", {
   tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
   documentId: uuid("document_id").notNull().references(() => documents.id, { onDelete: "cascade" }),
   templateId: uuid("template_id").notNull().references(() => templates.id, { onDelete: "restrict" }),
+  templateVersion: integer("template_version").notNull(),
   provider: varchar("provider", { length: 80 }).notNull(),
   model: varchar("model", { length: 120 }).notNull(),
   promptVersion: varchar("prompt_version", { length: 80 }).notNull(),
@@ -166,6 +167,8 @@ export const extractionRuns = pgTable("extraction_runs", {
   error: text("error"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
+  uniqueIndex("extraction_runs_tenant_document_template_version_idx")
+    .on(table.tenantId, table.documentId, table.templateId, table.templateVersion),
   index("extraction_runs_tenant_document_created_idx").on(table.tenantId, table.documentId, table.createdAt),
   pgPolicy("extraction_runs_tenant_isolation", {
     to: "docflow_app",

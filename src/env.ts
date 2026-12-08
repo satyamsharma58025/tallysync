@@ -24,6 +24,7 @@ export const envSchema = z.object({
   SMTP_PASSWORD: z.string().optional(),
   SMTP_FROM: z.string().min(3).optional(),
   CLAUDE_API_KEY: z.string().optional(),
+  CLAUDE_MODEL: z.string().min(1).optional(),
 }).superRefine((values, context) => {
   const requirePair = (first: string | undefined, second: string | undefined, firstName: string, secondName: string) => {
     if (Boolean(first) !== Boolean(second)) {

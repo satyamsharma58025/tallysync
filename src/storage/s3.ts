@@ -4,7 +4,7 @@ import {
   HeadBucketCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
-import { env } from "@/env";
+import { env } from "../env";
 
 export class StorageNotConfiguredError extends Error {
   constructor() {

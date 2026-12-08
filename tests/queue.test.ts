@@ -3,6 +3,7 @@ import { makeExtractionJobId, type ExtractionJobData } from "../src/queue/extrac
 
 const job: ExtractionJobData = {
   tenantId: "tenant-a",
+  runId: "run-a",
   documentId: "document-a",
   fileHash: "a".repeat(64),
   templateId: "template-a",

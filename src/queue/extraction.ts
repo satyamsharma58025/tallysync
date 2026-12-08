@@ -7,6 +7,7 @@ export const DEAD_LETTER_QUEUE_NAME = "document-extraction-dead-letter";
 
 export interface ExtractionJobData {
   tenantId: string;
+  runId: string;
   documentId: string;
   fileHash: string;
   templateId: string;
