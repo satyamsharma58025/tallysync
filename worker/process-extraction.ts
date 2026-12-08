@@ -65,7 +65,7 @@ export async function processExtraction(
     }
     if (!isRecord(context.jsonSchema)) throw new Error("Template JSON schema is invalid.");
 
-    if (context.runStatus === "completed" || context.runStatus === "needs_review") {
+    if (["completed", "needs_review", "approved", "rejected"].includes(context.runStatus)) {
       return { status: context.runStatus, cached: true };
     }
 

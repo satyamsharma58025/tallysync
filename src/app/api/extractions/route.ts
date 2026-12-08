@@ -103,7 +103,7 @@ export async function POST(request: Request) {
       ))[0];
     }
     if (!run) throw new Error("Unable to create or locate the extraction run.");
-    if (run.status === "completed" || run.status === "needs_review") {
+    if (["completed", "needs_review", "approved", "rejected"].includes(run.status)) {
       return Response.json({ runId: run.id, status: run.status, duplicate: true }, { status: 202 });
     }
     const runId = run.id;

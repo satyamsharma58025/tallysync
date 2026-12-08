@@ -28,6 +28,8 @@ The configured S3 endpoint must also be reachable from the user's browser becaus
 
                                                                                                                                                                                                                                                 The extraction queue uses Redis at `REDIS_URL`. Set `CLAUDE_API_KEY` (and optionally `CLAUDE_MODEL`) in `.env` before enqueueing an extraction. Start the API and worker in separate terminals with `npm run dev` and `npm run worker`. `GET /api/health` reports database, Redis, and object-storage readiness. The worker retries jobs with exponential backoff and records exhausted jobs in its dead-letter queue. PDF, JPEG, PNG, TIFF and CSV inputs are supported by the extraction pipeline.
 
+                                                                                                                                                                                                                                                Reviewers, owners and admins can work the `/app/review` queue. The review page shows source evidence and confidence, and records field corrections and approve/reject decisions in the review history and audit log. `Ctrl+Enter` approves; `Ctrl+Shift+Enter` rejects.
+
 ## Validation
 
 ```bash

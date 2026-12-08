@@ -1,4 +1,6 @@
+import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
+import postgres from "postgres";
 
 type MailMessage = {
   Content?: unknown;
@@ -41,6 +43,7 @@ test("signs in, uploads a document and detects a duplicate", async ({ page, requ
   if (!magicLink) throw new Error("MailHog message did not contain a sign-in link.");
   await page.goto(magicLink);
   await expect(page).toHaveURL(/\/app(?:\/|$)/);
+  const authenticatedOrigin = new URL(page.url()).origin;
 
   const file = {
     name: "smoke-test.pdf",
@@ -60,4 +63,57 @@ test("signs in, uploads a document and detects a duplicate", async ({ page, requ
   await fileInput.setInputFiles(file);
   await expect(page.getByText("Duplicate already in workspace").last()).toBeVisible();
   await expect(page.locator(".document-list li")).toHaveCount(1);
+
+  if (!process.env.DATABASE_ADMIN_URL) throw new Error("Admin database connection is unavailable.");
+  const runId = randomUUID();
+  const templateId = randomUUID();
+  const admin = postgres(process.env.DATABASE_ADMIN_URL, { max: 1 });
+  try {
+    const [user] = await admin`select id, default_tenant_id from users where email = ${email}`;
+    if (!user?.id || !user.default_tenant_id) throw new Error("Smoke-test user has no workspace.");
+    const [uploaded] = await admin`select id from documents
+      where tenant_id = ${user.default_tenant_id} and name = ${file.name}
+      order by created_at desc limit 1`;
+    if (!uploaded?.id) throw new Error("Uploaded document was not found in the database.");
+
+    await admin`insert into templates (id, tenant_id, key, version, json_schema, rules, status)
+      values (${templateId}, ${user.default_tenant_id}, ${`smoke-${runId}`}, 1,
+        ${JSON.stringify({ type: "object", properties: { total: { type: "number" } } })}::jsonb,
+        '[]'::jsonb, 'active')`;
+    await admin`insert into extraction_runs
+      (id, tenant_id, document_id, template_id, template_version, provider, model, prompt_version, status)
+      values (${runId}, ${user.default_tenant_id}, ${uploaded.id}, ${templateId}, 1,
+        'mock', 'claude-sonnet-4-6', 'e2e', 'needs_review')`;
+    await admin`insert into extracted_fields
+      (tenant_id, run_id, path, value, confidence, page, bbox, source_text)
+      values (${user.default_tenant_id}, ${runId}, 'total', '10'::jsonb, 0.3, 1,
+        '[0.5,0.5,0.7,0.55]'::jsonb, '10.00')`;
+    await admin`update documents set status = 'needs_review' where id = ${uploaded.id}`;
+
+    await page.goto(new URL(`/app/review/${runId}`, authenticatedOrigin).toString());
+    await expect(page.getByRole("heading", { name: file.name })).toBeVisible();
+    await expect(page.getByText("30% confidence")).toBeVisible();
+    await page.getByLabel("total").fill("9.5");
+    await page.getByRole("button", { name: /Approve/ }).click();
+    await expect(page.getByRole("status")).toContainText("Approved with 1 field correction");
+
+    const [persisted] = await admin`select runs.status as run_status,
+      documents.status as document_status, fields.value as corrected_value,
+      reviews.corrections as review_corrections, audit.payload as audit_payload
+      from extraction_runs runs
+      join documents on documents.id = runs.document_id
+      join extracted_fields fields on fields.run_id = runs.id
+      join reviews on reviews.run_id = runs.id
+      join audit_events audit on audit.entity_id = runs.id::text
+      where runs.id = ${runId} and audit.action = 'review.approved'`;
+    expect(persisted).toMatchObject({
+      run_status: "approved",
+      document_status: "approved",
+      corrected_value: 9.5,
+    });
+    expect(JSON.stringify(persisted?.review_corrections)).toContain('"path":"total"');
+    expect(JSON.stringify(persisted?.audit_payload)).toContain('"to":9.5');
+  } finally {
+    await admin.end();
+  }
 });
