@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
-import { Check, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, Download, X } from "lucide-react";
 
 export interface ReviewField {
   path: string;
@@ -116,7 +116,22 @@ export function ReviewWorkspace({
     <main className="app-content review-content">
       <div className="app-heading">
         <div><p>EXTRACTION REVIEW</p><h1>{documentName}</h1></div>
-        <span className="document-status">{status.replaceAll("_", " ")}</span>
+        <div>
+          <span className="document-status">{status.replaceAll("_", " ")}</span>
+          {status === "approved" && (
+            <span className="export-format-links" aria-label="Export approved extraction">
+              {(["json", "csv", "xlsx"] as const).map((format) => (
+                <a
+                  key={format}
+                  href={`/api/extractions/${runId}/export?format=${format}`}
+                  aria-label={`Export as ${format.toUpperCase()}`}
+                >
+                  <Download size={15} /> {format.toUpperCase()}
+                </a>
+              ))}
+            </span>
+          )}
+        </div>
       </div>
       {message && <p className="review-message" role="status">{message}</p>}
       {error && <p className="upload-error" role="alert">{error}</p>}

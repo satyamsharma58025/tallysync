@@ -1,9 +1,9 @@
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 import { PutObjectCommand } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 import { AuthorizationError, requireRole } from "@/auth/authorization";
 import { withTenant } from "@/db";
-import { documents } from "@/db/schema";
+import { documents, extractionRuns } from "@/db/schema";
 import { getObjectStorage, StorageNotConfiguredError } from "@/storage/s3";
 import { uploadMetadataSchema } from "@/storage/upload-validation";
 import { randomUUID } from "node:crypto";
@@ -20,6 +20,15 @@ export async function GET() {
         name: documents.name,
         status: documents.status,
         createdAt: documents.createdAt,
+        approvedRunId: sql<string | null>`(
+          select ${extractionRuns.id}
+          from ${extractionRuns}
+          where ${extractionRuns.documentId} = ${documents.id}
+            and ${extractionRuns.tenantId} = ${actor.tenantId}
+            and ${extractionRuns.status} = 'approved'
+          order by ${extractionRuns.createdAt} desc
+          limit 1
+        )`,
       }).from(documents)
         .orderBy(desc(documents.createdAt))
         .limit(100),

@@ -30,6 +30,8 @@ The configured S3 endpoint must also be reachable from the user's browser becaus
 
                                                                                                                                                                                                                                                 Reviewers, owners and admins can work the `/app/review` queue. The review page shows source evidence and confidence, and records field corrections and approve/reject decisions in the review history and audit log. `Ctrl+Enter` approves; `Ctrl+Shift+Enter` rejects.
 
+                                                                                                                                                                                                                                                Approved extraction results can be downloaded as nested JSON, field-path/value CSV, or XLSX from the documents list or review page. Exports are tenant-scoped and are unavailable until a run is approved.
+
 ## Validation
 
 ```bash

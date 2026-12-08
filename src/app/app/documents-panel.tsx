@@ -10,6 +10,7 @@ type DocumentRow = {
   name: string;
   status: string;
   createdAt: string;
+  approvedRunId: string | null;
 };
 
 type UploadItem = {
@@ -217,6 +218,19 @@ export function DocumentsPanel({ title }: { title: string }) {
             <li key={document.id}>
               <div><strong>{document.name}</strong><span>{displayDate(document.createdAt)}</span></div>
               <span className="document-status">{document.status}</span>
+              {document.approvedRunId && (
+                <span className="export-format-links" aria-label="Export approved extraction">
+                  {(["json", "csv", "xlsx"] as const).map((format) => (
+                    <a
+                      key={format}
+                      href={`/api/extractions/${document.approvedRunId}/export?format=${format}`}
+                      aria-label={`Export ${document.name} as ${format.toUpperCase()}`}
+                    >
+                      {format.toUpperCase()}
+                    </a>
+                  ))}
+                </span>
+              )}
               <a href={`/api/documents/${document.id}/download`} aria-label={`Download ${document.name}`}><Download size={17} /></a>
             </li>
           ))}</ul>}

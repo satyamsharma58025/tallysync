@@ -88,7 +88,15 @@ test("signs in, uploads a document and detects a duplicate", async ({ page, requ
       (tenant_id, run_id, path, value, confidence, page, bbox, source_text)
       values (${user.default_tenant_id}, ${runId}, 'total', '10'::jsonb, 0.3, 1,
         '[0.5,0.5,0.7,0.55]'::jsonb, '10.00')`;
+    await admin`insert into extracted_fields
+      (tenant_id, run_id, path, value, confidence)
+      values (${user.default_tenant_id}, ${runId}, 'vendor.name',
+        ${JSON.stringify('=HYPERLINK("https://example.test","open")')}::jsonb, 0.8)`;
     await admin`update documents set status = 'needs_review' where id = ${uploaded.id}`;
+
+    const exportUrl = new URL(`/api/extractions/${runId}/export?format=json`, authenticatedOrigin);
+    const pendingExport = await page.context().request.get(exportUrl.toString());
+    expect(pendingExport.status()).toBe(404);
 
     await page.goto(new URL(`/app/review/${runId}`, authenticatedOrigin).toString());
     await expect(page.getByRole("heading", { name: file.name })).toBeVisible();
@@ -96,13 +104,40 @@ test("signs in, uploads a document and detects a duplicate", async ({ page, requ
     await page.getByLabel("total").fill("9.5");
     await page.getByRole("button", { name: /Approve/ }).click();
     await expect(page.getByRole("status")).toContainText("Approved with 1 field correction");
+    await expect(page.getByRole("link", { name: "Export as JSON" })).toBeVisible();
+
+    const jsonExport = await page.context().request.get(exportUrl.toString());
+    expect(jsonExport.status()).toBe(200);
+    expect(await jsonExport.json()).toMatchObject({
+      document: file.name,
+      template: { version: 1 },
+      data: {
+        total: 9.5,
+        vendor: { name: '=HYPERLINK("https://example.test","open")' },
+      },
+    });
+
+    const csvExport = await page.context().request.get(
+      new URL(`/api/extractions/${runId}/export?format=csv`, authenticatedOrigin).toString(),
+    );
+    expect(csvExport.status()).toBe(200);
+    const csvText = await csvExport.text();
+    expect(csvText).toContain('"total","9.5"');
+    expect(csvText).toContain(`"'=HYPERLINK(""https://example.test"",""open"")"`);
+
+    const xlsxExport = await page.context().request.get(
+      new URL(`/api/extractions/${runId}/export?format=xlsx`, authenticatedOrigin).toString(),
+    );
+    expect(xlsxExport.status()).toBe(200);
+    expect(xlsxExport.headers()["content-type"]).toContain("spreadsheetml.sheet");
+    expect((await xlsxExport.body()).subarray(0, 2).toString()).toBe("PK");
 
     const [persisted] = await admin`select runs.status as run_status,
       documents.status as document_status, fields.value as corrected_value,
       reviews.corrections as review_corrections, audit.payload as audit_payload
       from extraction_runs runs
       join documents on documents.id = runs.document_id
-      join extracted_fields fields on fields.run_id = runs.id
+      join extracted_fields fields on fields.run_id = runs.id and fields.path = 'total'
       join reviews on reviews.run_id = runs.id
       join audit_events audit on audit.entity_id = runs.id::text
       where runs.id = ${runId} and audit.action = 'review.approved'`;
