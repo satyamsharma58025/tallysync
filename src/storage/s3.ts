@@ -70,3 +70,10 @@ export async function getObjectStorage() {
   }
   return { client: storage, bucket };
 }
+
+export async function checkObjectStorage() {
+  const storage = getClient();
+  const bucket = env.S3_BUCKET;
+  if (!bucket) throw new StorageNotConfiguredError();
+  await storage.send(new HeadBucketCommand({ Bucket: bucket }));
+}

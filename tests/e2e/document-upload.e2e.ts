@@ -51,6 +51,12 @@ test("signs in, uploads a document and detects a duplicate", async ({ page, requ
   await fileInput.setInputFiles(file);
   await expect(page.getByRole("link", { name: "Download smoke-test.pdf" })).toBeVisible();
 
+  const healthResponse = await request.get("/api/health");
+  expect(healthResponse.status()).toBe(200);
+  expect(await healthResponse.json()).toMatchObject({
+    checks: { database: true, redis: true, storage: true },
+  });
+
   await fileInput.setInputFiles(file);
   await expect(page.getByText("Duplicate already in workspace").last()).toBeVisible();
   await expect(page.locator(".document-list li")).toHaveCount(1);

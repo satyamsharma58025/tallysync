@@ -24,6 +24,8 @@ MailHog captures magic-link and workspace invitation emails at `http://localhost
 Uploads use the S3-compatible bucket configured by `S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY` and `S3_SECRET_KEY`. The application creates the bucket when the configured storage credentials permit it. MinIO handles browser CORS for its endpoint by default; configure an equivalent bucket CORS policy for `AUTH_URL` with other S3 providers. Tenant IDs prefix every object key. Uploads are limited to 25 MB and the supported PDF, image, CSV and Excel MIME types; SHA-256 is verified against the stored object before a document row is created.
 The configured S3 endpoint must also be reachable from the user's browser because upload bytes go directly to the presigned URL. For devices on a local network, set `S3_ENDPOINT` to the host's LAN address instead of `localhost`, and set `AUTH_URL` to the origin users open in their browser.
 
+The extraction queue uses Redis at `REDIS_URL`. Start the API and worker in separate terminals with `npm run dev` and `npm run worker`. `GET /api/health` reports database, Redis, and object-storage readiness. The worker retries jobs with exponential backoff and records exhausted jobs in its dead-letter queue.
+
 ## Validation
 
 ```bash
