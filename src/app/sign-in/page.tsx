@@ -1,19 +1,21 @@
 import Link from "next/link";
+import { env } from "@/env";
 import { APP_CONFIG } from "@/theme";
+import { SignInForm } from "./sign-in-form";
 
 export default function SignInPage() {
   return (
     <main className="auth-page">
-      <form className="auth-card">
+      <section className="auth-card">
         <Link className="brand" href="/"><span className="brand-mark">D</span>{APP_CONFIG.name}</Link>
         <h1>Welcome back</h1>
         <p>Sign in to your workspace.</p>
-        <label>Email address<input name="email" type="email" placeholder="you@example.com" required /></label>
-        <label>Password<input name="password" type="password" required /></label>
-        <button type="submit" className="app-primary">Continue</button>
-        <button type="button" className="auth-provider">Continue with Google</button>
-        <button type="button" className="auth-provider">Continue with Microsoft</button>
-      </form>
+        <SignInForm
+          emailEnabled={Boolean(env.SMTP_HOST && env.SMTP_FROM)}
+          googleEnabled={Boolean(env.AUTH_GOOGLE_ID && env.AUTH_GOOGLE_SECRET)}
+          microsoftEnabled={Boolean(env.AUTH_MICROSOFT_ID && env.AUTH_MICROSOFT_SECRET)}
+        />
+      </section>
     </main>
   );
 }

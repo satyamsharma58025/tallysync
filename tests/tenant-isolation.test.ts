@@ -1,9 +1,10 @@
+import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
-import { db, withTenant } from "../src/db";
-import { documents, users } from "../src/db/schema";
+import { getDatabase, withTenant } from "../src/db";
+import { documents, memberships } from "../src/db/schema";
 
 const appUrl = process.env.DATABASE_URL;
 const adminUrl = process.env.DATABASE_ADMIN_URL;
@@ -16,6 +17,7 @@ const docB = randomUUID();
 const userA = randomUUID();
 const userB = randomUUID();
 const uniqueSuffix = randomUUID();
+const db = integration ? getDatabase() : undefined;
 
 describe.skipIf(!integration)("PostgreSQL tenant row security", () => {
   beforeAll(async () => {
@@ -23,9 +25,12 @@ describe.skipIf(!integration)("PostgreSQL tenant row security", () => {
     await owner`insert into tenants (id, name, slug) values
       (${tenantA}, 'Tenant A', ${`test-a-${uniqueSuffix}`}),
       (${tenantB}, 'Tenant B', ${`test-b-${uniqueSuffix}`})`;
-    await owner`insert into users (id, tenant_id, email, role) values
-      (${userA}, ${tenantA}, ${`a-${uniqueSuffix}@example.test`}, 'owner'),
-      (${userB}, ${tenantB}, ${`b-${uniqueSuffix}@example.test`}, 'owner')`;
+    await owner`insert into users (id, email, default_tenant_id) values
+      (${userA}, ${`a-${uniqueSuffix}@example.test`}, ${tenantA}),
+      (${userB}, ${`b-${uniqueSuffix}@example.test`}, ${tenantB})`;
+    await owner`insert into memberships (user_id, tenant_id, role) values
+      (${userA}, ${tenantA}, 'owner'),
+      (${userB}, ${tenantB}, 'owner')`;
     await owner`insert into documents (id, tenant_id, name, status, storage_key, sha256) values
       (${docA}, ${tenantA}, ${`a-${uniqueSuffix}`}, 'uploaded', ${`a/${docA}`}, ${"a".repeat(64)}),
       (${docB}, ${tenantB}, ${`b-${uniqueSuffix}`}, 'uploaded', ${`b/${docB}`}, ${"b".repeat(64)})`;
@@ -34,16 +39,17 @@ describe.skipIf(!integration)("PostgreSQL tenant row security", () => {
   afterAll(async () => {
     if (!owner) return;
     await owner`delete from documents where id in (${docA}, ${docB})`;
+    await owner`delete from memberships where user_id in (${userA}, ${userB})`;
     await owner`delete from users where id in (${userA}, ${userB})`;
     await owner`delete from tenants where id in (${tenantA}, ${tenantB})`;
     await owner.end();
-    await db.$client.end();
+    await db?.$client.end();
   });
 
   it("hides another tenant's rows and prevents update/delete", async () => {
     await withTenant(tenantA, async (tx) => {
       expect(await tx.select().from(documents).where(eq(documents.id, docB))).toHaveLength(0);
-      expect(await tx.select().from(users).where(eq(users.id, userB))).toHaveLength(0);
+      expect(await tx.select().from(memberships).where(eq(memberships.userId, userB))).toHaveLength(0);
 
       const updated = await tx.update(documents)
         .set({ name: "tampered" })
@@ -64,11 +70,11 @@ describe.skipIf(!integration)("PostgreSQL tenant row security", () => {
 
   it("applies tenant filters independently to both sides of joins", async () => {
     await withTenant(tenantA, async (tx) => {
-      const visible = await tx.select({ documentId: documents.id, email: users.email })
+      const visible = await tx.select({ documentId: documents.id, memberId: memberships.userId })
         .from(documents)
-        .innerJoin(users, and(
-          eq(users.tenantId, documents.tenantId),
-          eq(users.id, userB),
+        .innerJoin(memberships, and(
+          eq(memberships.tenantId, documents.tenantId),
+          eq(memberships.userId, userB),
         ));
       expect(visible).toHaveLength(0);
     });

@@ -25,4 +25,6 @@ npm run build
 
 ## Stage 2 status
 
-Local Docker credentials in `.env.example` are development-only placeholders. Set unique secrets in production. The application uses the `docflow_login` principal, which inherits the non-superuser `docflow_app` role; migrations use the separate owner/admin URL.
+Auth.js provides magic-link email and optional Google/Microsoft sign-in. First sign-in creates a default workspace; additional members are stored in tenant-scoped memberships. Set OAuth credentials to enable those buttons. Local Docker credentials in `.env.example` are development-only placeholders; set unique secrets in production.
+
+The application uses `docflow_login`, which inherits the non-superuser `docflow_app` role. Run migrations using `DATABASE_ADMIN_URL`. Tenant-owned queries use `withTenant(tenantId, callback)` to establish transaction-local RLS context.

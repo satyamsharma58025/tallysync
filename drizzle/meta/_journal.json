@@ -8,6 +8,13 @@
       "when": 1796730727265,
       "tag": "0000_large_azazel",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796734800000,
+      "tag": "0001_auth_and_memberships",
+      "breakpoints": true
     }
   ]
 }
