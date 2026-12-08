@@ -3,9 +3,12 @@ import "./globals.css";
 import { APP_CONFIG } from "@/theme";
 
 export const metadata: Metadata = {
-  title: `${APP_CONFIG.name} - Invoice automation for Tally`,
-  description:
-    "Upload, parse, review, and post GST invoices to TallyPrime without retyping.",
+  title: `${APP_CONFIG.name} - Document automation`,
+  description: "Upload a document, get structured data, and deliver it to the tools you use.",
+  openGraph: {
+    title: `${APP_CONFIG.name} - Document automation`,
+    description: "Ingest, extract, review, transform and deliver business documents.",
+  },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
