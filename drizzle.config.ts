@@ -5,6 +5,6 @@ export default defineConfig({
   schema: "./src/db/schema.ts",
   out: "./drizzle",
   dbCredentials: {
-    url: process.env.DATABASE_URL ?? "postgres://docflow:docflow@localhost:5432/docflow",
+    url: process.env.DATABASE_ADMIN_URL ?? "postgres://docflow_admin:local-admin-change-me@localhost:5432/docflow",
   },
 });

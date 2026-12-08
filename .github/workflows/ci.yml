@@ -8,6 +8,23 @@ on:
 jobs:
   quality:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: docflow
+          POSTGRES_USER: docflow_admin
+          POSTGRES_PASSWORD: local-admin-change-me
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U docflow_admin -d docflow"
+          --health-interval 10s --health-timeout 5s --health-retries 5
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+    env:
+      DATABASE_URL: postgres://docflow_login:local-app-change-me@localhost:5432/docflow
+      DATABASE_ADMIN_URL: postgres://docflow_admin:local-admin-change-me@localhost:5432/docflow
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -15,6 +32,26 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Create restricted app login
+        run: |
+          PGPASSWORD=local-admin-change-me psql -h localhost -U docflow_admin -d docflow -v app_password=local-app-change-me <<'SQL'
+          SELECT format('CREATE ROLE docflow_login LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD %L', :'app_password') \gexec
+          SQL
+      - run: npm run db:migrate
       - run: npm run lint
       - run: npm run typecheck
+      - name: Start MinIO service
+        run: |
+          docker run -d --name minio -p 9000:9000 \
+            -e MINIO_ROOT_USER=minioadmin \
+            -e MINIO_ROOT_PASSWORD=local-minio-change-me \
+            quay.io/minio/minio server /data
+          for attempt in $(seq 1 30); do
+            curl --fail --silent http://localhost:9000/minio/health/live && exit 0
+            sleep 2
+          done
+          docker logs minio
+          exit 1
+      - run: npm test
       - run: npm run build
+      - run: docker build -t docflow:test .

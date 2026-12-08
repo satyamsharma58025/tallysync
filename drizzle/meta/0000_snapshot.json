@@ -65,19 +65,19 @@
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {
-        "tenant_isolation": {
-          "name": "tenant_isolation",
+        "documents_tenant_isolation": {
+          "name": "documents_tenant_isolation",
           "as": "PERMISSIVE",
           "for": "ALL",
           "to": [
-            "authenticated"
+            "docflow_app"
           ],
           "using": "tenant_id = current_setting('app.tenant_id', true)::uuid",
           "withCheck": "tenant_id = current_setting('app.tenant_id', true)::uuid"
         }
       },
       "checkConstraints": {},
-      "isRLSEnabled": false
+      "isRLSEnabled": true
     },
     "public.tenants": {
       "name": "tenants",
@@ -167,9 +167,20 @@
       "foreignKeys": {},
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
-      "policies": {},
+      "policies": {
+        "users_tenant_isolation": {
+          "name": "users_tenant_isolation",
+          "as": "PERMISSIVE",
+          "for": "ALL",
+          "to": [
+            "docflow_app"
+          ],
+          "using": "tenant_id = current_setting('app.tenant_id', true)::uuid",
+          "withCheck": "tenant_id = current_setting('app.tenant_id', true)::uuid"
+        }
+      },
       "checkConstraints": {},
-      "isRLSEnabled": false
+      "isRLSEnabled": true
     }
   },
   "enums": {},

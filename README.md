@@ -5,8 +5,11 @@ Universal document-to-automation platform foundation.
 ## Quick start
 
 ```bash
+cp .env.example .env
 docker compose up -d
 npm install
+npm run db:migrate
+npm run db:seed
 npm run dev
 ```
 
@@ -22,4 +25,4 @@ npm run build
 
 ## Stage 2 status
 
-Stage 2 adds the neutral product shell, marketing redesign, workspace UI, sign-in foundation, PostgreSQL/Drizzle schema, tenant isolation intent, local infrastructure and CI. Authentication providers, real storage and migration execution are intentionally deferred to subsequent stages.
+Local Docker credentials in `.env.example` are development-only placeholders. Set unique secrets in production. The application uses the `docflow_login` principal, which inherits the non-superuser `docflow_app` role; migrations use the separate owner/admin URL.

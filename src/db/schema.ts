@@ -14,7 +14,15 @@ export const users = pgTable("users", {
   email: varchar("email", { length: 320 }).notNull(),
   role: varchar("role", { length: 32 }).notNull(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, () => [
+  pgPolicy("users_tenant_isolation", {
+    as: "permissive",
+    to: "docflow_app",
+    for: "all",
+    using: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,
+    withCheck: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,
+  }),
+]).enableRLS();
 
 export const documents = pgTable("documents", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -25,12 +33,12 @@ export const documents = pgTable("documents", {
   sha256: varchar("sha256", { length: 64 }).notNull(),
   metadata: jsonb("metadata").notNull().default({}),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
-
-export const tenantPolicy = pgPolicy("tenant_isolation", {
-  as: "permissive",
-  to: "authenticated",
-  for: "all",
-  using: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,
-  withCheck: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,
-}).link(documents);
+}, () => [
+  pgPolicy("documents_tenant_isolation", {
+    as: "permissive",
+    to: "docflow_app",
+    for: "all",
+    using: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,
+    withCheck: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,
+  }),
+]).enableRLS();
