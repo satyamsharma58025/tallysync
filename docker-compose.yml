@@ -13,14 +13,22 @@ services:
   redis:
     image: redis:7-alpine
     ports: ["6379:6379"]
+  minio-init:
+    image: alpine:3.20
+    user: "0:0"
+    command: ["sh", "-c", "chown -R 1001:1001 /data"]
+    volumes: ["minio_data:/data"]
   minio:
-    image: quay.io/minio/minio:latest
+    image: bitnamilegacy/minio:2025.4.22
     command: server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: ${S3_ACCESS_KEY:-minioadmin}
       MINIO_ROOT_PASSWORD: ${S3_SECRET_KEY:-local-minio-change-me}
     ports: ["9000:9000", "9001:9001"]
     volumes: ["minio_data:/data"]
+    depends_on:
+      minio-init:
+        condition: service_completed_successfully
   mailhog:
     image: mailhog/mailhog:latest
     ports: ["1025:1025", "8025:8025"]

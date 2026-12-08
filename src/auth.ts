@@ -50,7 +50,7 @@ async function ensureDefaultMembership(userId: string, email: string): Promise<M
 const authProviders: NonNullable<NextAuthConfig["providers"]> = [];
 
 if (env.SMTP_HOST && env.SMTP_FROM) {
-  authProviders.push(Nodemailer({
+  const emailProvider = Nodemailer({
     server: {
       host: env.SMTP_HOST,
       port: env.SMTP_PORT ?? 1025,
@@ -60,7 +60,12 @@ if (env.SMTP_HOST && env.SMTP_FROM) {
         : {}),
     },
     from: env.SMTP_FROM,
-  }));
+  });
+  // Auth.js defaults to empty SMTP credentials; clear them for unauthenticated MailHog.
+  if (!env.SMTP_USER && !env.SMTP_PASSWORD && typeof emailProvider.server === "object" && emailProvider.server !== null) {
+    Object.assign(emailProvider.server, { auth: null });
+  }
+  authProviders.push(emailProvider);
 }
 
 if (env.AUTH_GOOGLE_ID && env.AUTH_GOOGLE_SECRET) {

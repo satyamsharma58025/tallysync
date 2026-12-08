@@ -21,7 +21,7 @@ npm test
 
 MailHog captures magic-link and workspace invitation emails at `http://localhost:8025`. Configure Google and Microsoft OAuth credentials in `.env` to enable those providers.
 
-Uploads use the S3-compatible bucket configured by `S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY` and `S3_SECRET_KEY`. The application creates the bucket and configures browser CORS when the configured storage credentials permit it. Tenant IDs prefix every object key. Uploads are limited to 25 MB and the supported PDF, image, CSV and Excel MIME types; SHA-256 is verified against the stored object before a document row is created.
+Uploads use the S3-compatible bucket configured by `S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY` and `S3_SECRET_KEY`. The application creates the bucket when the configured storage credentials permit it. MinIO handles browser CORS for its endpoint by default; configure an equivalent bucket CORS policy for `AUTH_URL` with other S3 providers. Tenant IDs prefix every object key. Uploads are limited to 25 MB and the supported PDF, image, CSV and Excel MIME types; SHA-256 is verified against the stored object before a document row is created.
 The configured S3 endpoint must also be reachable from the user's browser because upload bytes go directly to the presigned URL. For devices on a local network, set `S3_ENDPOINT` to the host's LAN address instead of `localhost`, and set `AUTH_URL` to the origin users open in their browser.
 
 ## Validation
@@ -30,7 +30,12 @@ The configured S3 endpoint must also be reachable from the user's browser becaus
 npm run lint
 npm run typecheck
 npm run build
+npm test
+npx playwright install chromium
+npm run test:e2e
 ```
+
+The Playwright smoke test uses the local Postgres app/admin URLs, MailHog SMTP/API and a browser-accessible MinIO endpoint from `.env`. It signs in by magic link, uploads a synthetic PDF, verifies the document appears, and confirms duplicate detection.
 
 ## Service ports
 

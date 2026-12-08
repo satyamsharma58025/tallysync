@@ -2,7 +2,6 @@ import "server-only";
 import {
   CreateBucketCommand,
   HeadBucketCommand,
-  PutBucketCorsCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
 import { env } from "@/env";
@@ -56,21 +55,6 @@ async function setupBucket(storage: S3Client, bucket: string) {
     }
   }
 
-  const allowedOrigins = new Set(["http://localhost:3000", "http://127.0.0.1:3000"]);
-  if (env.AUTH_URL) allowedOrigins.add(new URL(env.AUTH_URL).origin);
-
-  await storage.send(new PutBucketCorsCommand({
-    Bucket: bucket,
-    CORSConfiguration: {
-      CORSRules: [{
-        AllowedOrigins: [...allowedOrigins],
-        AllowedMethods: ["PUT", "GET", "HEAD"],
-        AllowedHeaders: ["*"],
-        ExposeHeaders: ["ETag"],
-        MaxAgeSeconds: 3600,
-      }],
-    },
-  }));
 }
 
 export async function getObjectStorage() {
