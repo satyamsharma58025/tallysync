@@ -19,6 +19,8 @@ DATABASE_ADMIN_URL=postgres://docflow_admin:local-admin-change-me@localhost:5432
 npm test
 ```
 
+The versioned, provider-neutral system templates live under `templates/`. `npm run db:seed` installs their schemas and validation rules as shared system templates; anonymized sample outputs are kept beside each versioned definition.
+
 MailHog captures magic-link and workspace invitation emails at `http://localhost:8025`. Configure Google and Microsoft OAuth credentials in `.env` to enable those providers.
 
 Uploads use the S3-compatible bucket configured by `S3_ENDPOINT`, `S3_BUCKET`, `S3_REGION`, `S3_ACCESS_KEY` and `S3_SECRET_KEY`. The application creates the bucket when the configured storage credentials permit it. MinIO handles browser CORS for its endpoint by default; configure an equivalent bucket CORS policy for `AUTH_URL` with other S3 providers. Tenant IDs prefix every object key. Uploads are limited to 25 MB and the supported PDF, image, CSV and Excel MIME types; SHA-256 is verified against the stored object before a document row is created.

@@ -1,0 +1,10 @@
+{
+  "title": "Quarterly Activity",
+  "report_date": "2025-06-30",
+  "headers": ["Category", "Count", "Amount"],
+  "rows": [
+    { "label": "Group A", "count": 12, "amount": 120 },
+    { "label": "Group B", "count": 8, "amount": 80 }
+  ],
+  "total": 200
+}

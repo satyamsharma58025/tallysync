@@ -1,0 +1,28 @@
+{
+  "vendor": {
+    "name": "Example Office Supply",
+    "address": "100 Sample Street, Example City",
+    "tax_id": "XX-0000000"
+  },
+  "invoice_number": "INV-2048",
+  "invoice_date": "2025-02-14",
+  "due_date": "2025-03-16",
+  "currency": "USD",
+  "line_items": [
+    {
+      "description": "Paper notebooks",
+      "quantity": 4,
+      "unit_price": 5,
+      "amount": 20
+    },
+    {
+      "description": "Shipping",
+      "quantity": 1,
+      "unit_price": 3,
+      "amount": 3
+    }
+  ],
+  "subtotal": 23,
+  "tax": 1.84,
+  "total": 24.84
+}
