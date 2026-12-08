@@ -4,6 +4,7 @@ import {
   integer,
   index,
   jsonb,
+  numeric,
   pgPolicy,
   pgTable,
   primaryKey,
@@ -114,6 +115,117 @@ export const documents = pgTable("documents", {
   uniqueIndex("documents_tenant_hash_idx").on(table.tenantId, table.sha256),
   index("documents_tenant_created_idx").on(table.tenantId, table.createdAt),
   pgPolicy("documents_tenant_isolation", {
+    to: "docflow_app",
+    for: "all",
+    using: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,
+    withCheck: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,
+  }),
+]).enableRLS();
+
+export const templates = pgTable("templates", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }),
+  key: varchar("key", { length: 120 }).notNull(),
+  version: integer("version").notNull(),
+  jsonSchema: jsonb("json_schema").notNull(),
+  rules: jsonb("rules").notNull().default([]),
+  status: varchar("status", { length: 24 }).notNull().default("active"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex("templates_scope_key_version_idx").on(
+    sql`coalesce(${table.tenantId}, '00000000-0000-0000-0000-000000000000'::uuid)`,
+    table.key,
+    table.version,
+  ),
+  pgPolicy("templates_tenant_read", {
+    to: "docflow_app",
+    for: "select",
+    using: sql`tenant_id is null or tenant_id = current_setting('app.tenant_id', true)::uuid`,
+  }),
+  pgPolicy("templates_tenant_write", {
+    to: "docflow_app",
+    for: "all",
+    using: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,
+    withCheck: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,
+  }),
+]).enableRLS();
+
+export const extractionRuns = pgTable("extraction_runs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  documentId: uuid("document_id").notNull().references(() => documents.id, { onDelete: "cascade" }),
+  templateId: uuid("template_id").notNull().references(() => templates.id, { onDelete: "restrict" }),
+  provider: varchar("provider", { length: 80 }).notNull(),
+  model: varchar("model", { length: 120 }).notNull(),
+  promptVersion: varchar("prompt_version", { length: 80 }).notNull(),
+  status: varchar("status", { length: 24 }).notNull(),
+  inputTokens: integer("input_tokens"),
+  outputTokens: integer("output_tokens"),
+  cost: numeric("cost", { precision: 12, scale: 6 }),
+  latencyMs: integer("latency_ms"),
+  error: text("error"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index("extraction_runs_tenant_document_created_idx").on(table.tenantId, table.documentId, table.createdAt),
+  pgPolicy("extraction_runs_tenant_isolation", {
+    to: "docflow_app",
+    for: "all",
+    using: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,
+    withCheck: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,
+  }),
+]).enableRLS();
+
+export const extractedFields = pgTable("extracted_fields", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  runId: uuid("run_id").notNull().references(() => extractionRuns.id, { onDelete: "cascade" }),
+  path: text("path").notNull(),
+  value: jsonb("value").notNull(),
+  confidence: numeric("confidence", { precision: 5, scale: 4 }),
+  page: integer("page"),
+  bbox: jsonb("bbox"),
+  sourceText: text("source_text"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index("extracted_fields_tenant_run_path_idx").on(table.tenantId, table.runId, table.path),
+  pgPolicy("extracted_fields_tenant_isolation", {
+    to: "docflow_app",
+    for: "all",
+    using: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,
+    withCheck: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,
+  }),
+]).enableRLS();
+
+export const reviews = pgTable("reviews", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  runId: uuid("run_id").notNull().references(() => extractionRuns.id, { onDelete: "cascade" }),
+  reviewer: text("reviewer").notNull().references(() => users.id, { onDelete: "restrict" }),
+  status: varchar("status", { length: 24 }).notNull(),
+  corrections: jsonb("corrections").notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index("reviews_tenant_run_created_idx").on(table.tenantId, table.runId, table.createdAt),
+  pgPolicy("reviews_tenant_isolation", {
+    to: "docflow_app",
+    for: "all",
+    using: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,
+    withCheck: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,
+  }),
+]).enableRLS();
+
+export const auditEvents = pgTable("audit_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  actor: text("actor"),
+  action: varchar("action", { length: 120 }).notNull(),
+  entityType: varchar("entity_type", { length: 80 }).notNull(),
+  entityId: text("entity_id").notNull(),
+  payload: jsonb("payload").notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index("audit_events_tenant_created_idx").on(table.tenantId, table.createdAt),
+  pgPolicy("audit_events_tenant_isolation", {
     to: "docflow_app",
     for: "all",
     using: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,

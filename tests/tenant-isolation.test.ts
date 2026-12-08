@@ -4,7 +4,15 @@ import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { getDatabase, withTenant } from "../src/db";
-import { documents, memberships } from "../src/db/schema";
+import {
+  auditEvents,
+  documents,
+  extractedFields,
+  extractionRuns,
+  memberships,
+  reviews,
+  templates,
+} from "../src/db/schema";
 
 const appUrl = process.env.DATABASE_URL;
 const adminUrl = process.env.DATABASE_ADMIN_URL;
@@ -16,6 +24,16 @@ const docA = randomUUID();
 const docB = randomUUID();
 const userA = randomUUID();
 const userB = randomUUID();
+const templateA = randomUUID();
+const templateB = randomUUID();
+const runA = randomUUID();
+const runB = randomUUID();
+const fieldA = randomUUID();
+const fieldB = randomUUID();
+const reviewA = randomUUID();
+const reviewB = randomUUID();
+const auditA = randomUUID();
+const auditB = randomUUID();
 const uniqueSuffix = randomUUID();
 const db = integration ? getDatabase() : undefined;
 
@@ -34,6 +52,88 @@ describe.skipIf(!integration)("PostgreSQL tenant row security", () => {
     await owner`insert into documents (id, tenant_id, name, status, storage_key, sha256) values
       (${docA}, ${tenantA}, ${`a-${uniqueSuffix}`}, 'uploaded', ${`a/${docA}`}, ${"a".repeat(64)}),
       (${docB}, ${tenantB}, ${`b-${uniqueSuffix}`}, 'uploaded', ${`b/${docB}`}, ${"b".repeat(64)})`;
+
+    await withTenant(tenantA, async (tx) => {
+      await tx.insert(templates).values({
+        id: templateA,
+        tenantId: tenantA,
+        key: `test-${uniqueSuffix}`,
+        version: 1,
+        jsonSchema: {},
+      });
+      await tx.insert(extractionRuns).values({
+        id: runA,
+        tenantId: tenantA,
+        documentId: docA,
+        templateId: templateA,
+        provider: "test",
+        model: "test",
+        promptVersion: "test",
+        status: "completed",
+      });
+      await tx.insert(extractedFields).values({
+        id: fieldA,
+        tenantId: tenantA,
+        runId: runA,
+        path: "total",
+        value: 10,
+      });
+      await tx.insert(reviews).values({
+        id: reviewA,
+        tenantId: tenantA,
+        runId: runA,
+        reviewer: userA,
+        status: "approved",
+      });
+      await tx.insert(auditEvents).values({
+        id: auditA,
+        tenantId: tenantA,
+        action: "test",
+        entityType: "extraction_run",
+        entityId: runA,
+      });
+    });
+
+    await withTenant(tenantB, async (tx) => {
+      await tx.insert(templates).values({
+        id: templateB,
+        tenantId: tenantB,
+        key: `test-${uniqueSuffix}`,
+        version: 1,
+        jsonSchema: {},
+      });
+      await tx.insert(extractionRuns).values({
+        id: runB,
+        tenantId: tenantB,
+        documentId: docB,
+        templateId: templateB,
+        provider: "test",
+        model: "test",
+        promptVersion: "test",
+        status: "completed",
+      });
+      await tx.insert(extractedFields).values({
+        id: fieldB,
+        tenantId: tenantB,
+        runId: runB,
+        path: "total",
+        value: 20,
+      });
+      await tx.insert(reviews).values({
+        id: reviewB,
+        tenantId: tenantB,
+        runId: runB,
+        reviewer: userB,
+        status: "approved",
+      });
+      await tx.insert(auditEvents).values({
+        id: auditB,
+        tenantId: tenantB,
+        action: "test",
+        entityType: "extraction_run",
+        entityId: runB,
+      });
+    });
   });
 
   afterAll(async () => {
@@ -78,5 +178,44 @@ describe.skipIf(!integration)("PostgreSQL tenant row security", () => {
         ));
       expect(visible).toHaveLength(0);
     });
+  });
+
+  it("isolates extraction data through reads, mutations, and joins", async () => {
+    await withTenant(tenantA, async (tx) => {
+      expect(await tx.select().from(templates).where(eq(templates.id, templateB))).toHaveLength(0);
+      expect(await tx.select().from(extractionRuns).where(eq(extractionRuns.id, runB))).toHaveLength(0);
+      expect(await tx.select().from(extractedFields).where(eq(extractedFields.id, fieldB))).toHaveLength(0);
+      expect(await tx.select().from(reviews).where(eq(reviews.id, reviewB))).toHaveLength(0);
+      expect(await tx.select().from(auditEvents).where(eq(auditEvents.id, auditB))).toHaveLength(0);
+
+      const joined = await tx.select({
+        fieldId: extractedFields.id,
+        runId: extractionRuns.id,
+        documentId: documents.id,
+      })
+        .from(extractedFields)
+        .innerJoin(extractionRuns, eq(extractedFields.runId, extractionRuns.id))
+        .innerJoin(documents, eq(extractionRuns.documentId, documents.id))
+        .where(eq(extractedFields.id, fieldB));
+      expect(joined).toHaveLength(0);
+
+      expect(await tx.update(extractionRuns).set({ status: "tampered" })
+        .where(eq(extractionRuns.id, runB)).returning()).toHaveLength(0);
+      expect(await tx.delete(extractedFields).where(eq(extractedFields.id, fieldB)).returning())
+        .toHaveLength(0);
+    });
+
+    await expect(withTenant(tenantA, (tx) =>
+      tx.update(auditEvents).set({ action: "tampered" }).where(eq(auditEvents.id, auditB)),
+    )).rejects.toThrow();
+    await expect(withTenant(tenantA, (tx) =>
+      tx.delete(auditEvents).where(eq(auditEvents.id, auditB)),
+    )).rejects.toThrow();
+
+    const bStillExists = await withTenant(tenantB, (tx) =>
+      tx.select().from(extractedFields).where(eq(extractedFields.id, fieldB)),
+    );
+    expect(bStillExists).toHaveLength(1);
+    expect(bStillExists[0]?.value).toBe(20);
   });
 });
