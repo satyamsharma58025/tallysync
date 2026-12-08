@@ -1,0 +1,22 @@
+[
+  { "id": "invoice-001", "result": { "invoice_number": "INV-001", "invoice_date": "2025-01-08", "vendor": { "name": "Example Vendor 1" }, "total": 104.25 } },
+  { "id": "invoice-002", "result": { "invoice_number": "INV-002", "invoice_date": "2025-02-11", "vendor": { "name": "Example Vendor 2" }, "total": 88 } },
+  { "id": "invoice-003", "result": { "invoice_number": "INV-003", "invoice_date": "2025-03-19", "vendor": { "name": "Example Vendor 3" }, "total": 245.7 } },
+  { "id": "invoice-004", "result": { "invoice_number": "INV-004", "invoice_date": "2025-04-04", "vendor": { "name": "Example Vendor 4" }, "total": 16.5 } },
+  { "id": "invoice-005", "result": { "invoice_number": "INV-005", "invoice_date": "2025-05-22", "vendor": { "name": "Example Vendor 5" }, "total": 730.19 } },
+  { "id": "invoice-006", "result": { "invoice_number": "INV-006", "invoice_date": "2025-06-30", "vendor": { "name": "Example Vendor 6" }, "total": 52.13 } },
+  { "id": "receipt-001", "result": { "merchant": { "name": "Example Market 1" }, "transaction_date": "2025-01-12", "currency": "USD", "total": 12.45 } },
+  { "id": "receipt-002", "result": { "merchant": { "name": "Example Market 2" }, "transaction_date": "2025-02-17", "currency": "EUR", "total": 8.2 } },
+  { "id": "receipt-003", "result": { "merchant": { "name": "Example Market 3" }, "transaction_date": "2025-03-21", "currency": "GBP", "total": 31 } },
+  { "id": "receipt-004", "result": { "merchant": { "name": "Example Market 4" }, "transaction_date": "2025-04-09", "currency": "USD", "total": 5.75 } },
+  { "id": "receipt-005", "result": { "merchant": { "name": "Example Market 5" }, "transaction_date": "2025-05-14", "currency": "CAD", "total": 102.99 } },
+  { "id": "receipt-006", "result": { "merchant": { "name": "Example Market 6" }, "transaction_date": "2025-06-26", "currency": "AUD", "total": 44.1 } },
+  { "id": "receipt-007", "result": { "merchant": { "name": "Example Market 7" }, "transaction_date": "2025-07-07", "currency": "JPY", "total": 1500 } },
+  { "id": "generic-001", "result": { "title": "Quarterly Activity", "report_date": "2025-03-31", "headers": ["Category", "Count", "Amount"], "rows": [{ "label": "Group A", "count": 12, "amount": 120 }, { "label": "Group B", "count": 8, "amount": 80 }], "total": 200 } },
+  { "id": "generic-002", "result": { "title": "Monthly Totals", "report_date": "2025-04-30", "headers": ["Type", "Count", "Amount"], "rows": [{ "label": "Alpha", "count": 3, "amount": 30 }, { "label": "Beta", "count": 5, "amount": 50 }], "total": 80 } },
+  { "id": "generic-003", "result": { "title": "Service Summary", "report_date": "2025-05-31", "headers": ["Service", "Count", "Amount"], "rows": [{ "label": "One", "count": 7, "amount": 70 }, { "label": "Two", "count": 2, "amount": 20 }], "total": 90 } },
+  { "id": "generic-004", "result": { "title": "Inventory Snapshot", "report_date": "2025-06-30", "headers": ["Item", "Count", "Amount"], "rows": [{ "label": "Part A", "count": 4, "amount": 40 }, { "label": "Part B", "count": 6, "amount": 60 }], "total": 100 } },
+  { "id": "generic-005", "result": { "title": "Usage Overview", "report_date": "2025-07-31", "headers": ["Plan", "Count", "Amount"], "rows": [{ "label": "Basic", "count": 10, "amount": 100 }, { "label": "Plus", "count": 5, "amount": 100 }], "total": 200 } },
+  { "id": "generic-006", "result": { "title": "Regional Summary", "report_date": "2025-08-31", "headers": ["Region", "Count", "Amount"], "rows": [{ "label": "North", "count": 9, "amount": 90 }, { "label": "South", "count": 1, "amount": 10 }], "total": 100 } },
+  { "id": "generic-007", "result": { "title": "Activity Log", "report_date": "2025-09-30", "headers": ["Activity", "Count", "Amount"], "rows": [{ "label": "Type A", "count": 2, "amount": 18 }, { "label": "Type B", "count": 3, "amount": 27 }], "total": 45 } }
+]
