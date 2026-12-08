@@ -17,10 +17,50 @@ export const envSchema = z.object({
   AUTH_GOOGLE_SECRET: z.string().optional(),
   AUTH_MICROSOFT_ID: z.string().optional(),
   AUTH_MICROSOFT_SECRET: z.string().optional(),
+  AUTH_MICROSOFT_TENANT_ID: z.string().optional(),
   SMTP_HOST: z.string().min(1).optional(),
-  SMTP_PORT: z.coerce.number().int().positive().optional(),
+  SMTP_PORT: z.coerce.number().int().min(1).max(65535).optional(),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASSWORD: z.string().optional(),
   SMTP_FROM: z.string().min(3).optional(),
   CLAUDE_API_KEY: z.string().optional(),
+}).superRefine((values, context) => {
+  const requirePair = (first: string | undefined, second: string | undefined, firstName: string, secondName: string) => {
+    if (Boolean(first) !== Boolean(second)) {
+      context.addIssue({
+        code: "custom",
+        path: [first ? secondName : firstName],
+        message: `${firstName} and ${secondName} must be configured together.`,
+      });
+    }
+  };
+
+  requirePair(values.AUTH_GOOGLE_ID, values.AUTH_GOOGLE_SECRET, "AUTH_GOOGLE_ID", "AUTH_GOOGLE_SECRET");
+  requirePair(values.AUTH_MICROSOFT_ID, values.AUTH_MICROSOFT_SECRET, "AUTH_MICROSOFT_ID", "AUTH_MICROSOFT_SECRET");
+  requirePair(values.SMTP_HOST, values.SMTP_FROM, "SMTP_HOST", "SMTP_FROM");
+  requirePair(values.SMTP_USER, values.SMTP_PASSWORD, "SMTP_USER", "SMTP_PASSWORD");
+
+  const storageSettings = [
+    values.S3_ENDPOINT,
+    values.S3_REGION,
+    values.S3_BUCKET,
+    values.S3_ACCESS_KEY,
+    values.S3_SECRET_KEY,
+  ];
+  if (storageSettings.some(Boolean) && storageSettings.some((setting) => !setting)) {
+    context.addIssue({
+      code: "custom",
+      path: ["S3_ENDPOINT"],
+      message: "All S3 settings must be configured together.",
+    });
+  }
+  if (values.SMTP_HOST && !values.AUTH_URL) {
+    context.addIssue({
+      code: "custom",
+      path: ["AUTH_URL"],
+      message: "AUTH_URL is required when email sign-in is enabled.",
+    });
+  }
 });
 
 export const env = envSchema.parse(process.env);
