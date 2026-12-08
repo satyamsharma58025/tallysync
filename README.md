@@ -14,6 +14,7 @@ npm run dev
 ```
 
 Open `http://localhost:3000` for the marketing page and `/app` for the workspace shell.
+The workspace navigation includes empty-state pages for documents, review, templates, workflows, integrations, analytics, audit and settings.
 
 ## Validation
 

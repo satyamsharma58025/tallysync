@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 import {
   Archive, Bell, Boxes, CircleGauge, FileStack, Settings,
-  TableProperties, Workflow,
+  TableProperties, Workflow, Cable, ScrollText,
 } from "lucide-react";
 import { APP_CONFIG } from "@/theme";
 
@@ -12,7 +12,10 @@ const navigation = [
   { name: "Review queue", href: "/app/review", icon: TableProperties },
   { name: "Templates", href: "/app/templates", icon: Boxes },
   { name: "Workflows", href: "/app/workflows", icon: Workflow },
+  { name: "Integrations", href: "/app/integrations", icon: Cable },
   { name: "Analytics", href: "/app/analytics", icon: CircleGauge },
+  { name: "Audit", href: "/app/audit", icon: ScrollText },
+  { name: "Settings", href: "/app/settings", icon: Settings },
 ];
 
 export default function AppLayout({ children }: { children: ReactNode }) {
@@ -25,7 +28,6 @@ export default function AppLayout({ children }: { children: ReactNode }) {
             <Link href={href} key={name}><Icon size={18} /><span>{name}</span></Link>
           ))}
         </nav>
-        <Link className="app-settings" href="/app/settings"><Settings size={18} /><span>Settings</span></Link>
       </aside>
       <div className="app-main">
         <header className="app-topbar">
