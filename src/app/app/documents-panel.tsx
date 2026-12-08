@@ -1,7 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { Download, FileUp, LoaderCircle, Upload } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ChevronLeft, ChevronRight, Download, FileUp, LoaderCircle, Upload } from "lucide-react";
 import { ALLOWED_UPLOAD_TYPES, MAX_UPLOAD_BYTES } from "@/storage/upload-constraints";
 import { sha256File } from "@/storage/file-hash";
 
@@ -11,6 +11,23 @@ type DocumentRow = {
   status: string;
   createdAt: string;
   approvedRunId: string | null;
+};
+
+type TemplateOption = {
+  id: string;
+  key: string;
+  version: number;
+};
+
+type DocumentListResponse = {
+  documents: DocumentRow[];
+  templates: TemplateOption[];
+  pagination: {
+    page: number;
+    pageSize: number;
+    total: number;
+    totalPages: number;
+  };
 };
 
 type UploadItem = {
@@ -37,37 +54,75 @@ function displayDate(value: string) {
   return new Date(value).toLocaleString();
 }
 
+function statusClass(status: string) {
+  const normalized = status.toLowerCase().replace(/[^a-z0-9_-]/g, "-");
+  return `document-status status-${normalized}`;
+}
+
 export function DocumentsPanel({ title }: { title: string }) {
   const [documents, setDocuments] = useState<DocumentRow[]>([]);
+  const [templateOptions, setTemplateOptions] = useState<TemplateOption[]>([]);
+  const [pagination, setPagination] = useState({ page: 1, pageSize: 25, total: 0, totalPages: 0 });
   const [uploads, setUploads] = useState<UploadItem[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [page, setPage] = useState(1);
+  const [statusFilter, setStatusFilter] = useState("");
+  const [templateFilter, setTemplateFilter] = useState("");
+  const [fromFilter, setFromFilter] = useState("");
+  const [toFilter, setToFilter] = useState("");
+  const [reloadToken, setReloadToken] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
 
-  const refreshDocuments = useCallback(async () => {
-    const response = await fetch("/api/documents");
-    const body = await response.json();
-    if (!response.ok) throw new Error(body.error ?? "Unable to load documents.");
-    setDocuments(body.documents);
-  }, []);
+  const queryString = useMemo(() => {
+    const query = new URLSearchParams({ page: String(page), pageSize: "25" });
+    if (statusFilter) query.set("status", statusFilter);
+    if (templateFilter) query.set("templateId", templateFilter);
+    if (fromFilter) query.set("from", fromFilter);
+    if (toFilter) query.set("to", toFilter);
+    return query.toString();
+  }, [fromFilter, page, statusFilter, templateFilter, toFilter]);
 
   useEffect(() => {
     let active = true;
-    fetch("/api/documents")
-      .then(async (response) => {
-        const body = await response.json();
+    let requestInFlight = false;
+    const controller = new AbortController();
+    const refresh = async (showLoading: boolean) => {
+      if (requestInFlight) return;
+      requestInFlight = true;
+      if (showLoading) setLoading(true);
+      try {
+        const response = await fetch(`/api/documents?${queryString}`, { signal: controller.signal });
+        const body = await response.json() as DocumentListResponse & { error?: string };
         if (!response.ok) throw new Error(body.error ?? "Unable to load documents.");
-        if (active) setDocuments(body.documents);
-      })
-      .catch((cause: unknown) => {
-        if (active) setError(cause instanceof Error ? cause.message : "Unable to load documents.");
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => { active = false; };
-  }, []);
+        if (active) {
+          setDocuments(body.documents);
+          setTemplateOptions(body.templates);
+          setPagination(body.pagination);
+          if (body.pagination.page !== page) setPage(body.pagination.page);
+          setError(null);
+        }
+      } catch (cause) {
+        if (active && !(cause instanceof Error && cause.name === "AbortError")) {
+          setError(cause instanceof Error ? cause.message : "Unable to load documents.");
+        }
+      } finally {
+        requestInFlight = false;
+        if (active && showLoading) setLoading(false);
+      }
+    };
+
+    void refresh(true);
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refresh(false);
+    }, 5_000);
+    return () => {
+      active = false;
+      controller.abort();
+      window.clearInterval(interval);
+    };
+  }, [page, queryString, reloadToken]);
 
   function updateUpload(id: string, change: Partial<UploadItem>) {
     setUploads((current) => current.map((item) => item.id === id ? { ...item, ...change } : item));
@@ -155,7 +210,7 @@ export function DocumentsPanel({ title }: { title: string }) {
           });
         }
       }
-      await refreshDocuments();
+      setReloadToken((current) => current + 1);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to refresh documents.");
     } finally {
@@ -212,12 +267,60 @@ export function DocumentsPanel({ title }: { title: string }) {
 
       <section className="document-list" aria-label="Documents">
         <div className="document-list-heading"><h2>Documents</h2>{loading && <LoaderCircle className="spin" size={18} />}</div>
+        <div className="document-filters" aria-label="Document filters">
+          <label>
+            Status
+            <select value={statusFilter} onChange={(event) => {
+              setStatusFilter(event.currentTarget.value);
+              setPage(1);
+            }}>
+              <option value="">All statuses</option>
+              <option value="uploaded">Uploaded</option>
+              <option value="queued">Queued</option>
+              <option value="processing">Processing</option>
+              <option value="extracted">Extracted</option>
+              <option value="needs_review">Needs review</option>
+              <option value="approved">Approved</option>
+              <option value="rejected">Rejected</option>
+              <option value="failed">Failed</option>
+            </select>
+          </label>
+          <label>
+            Template
+            <select value={templateFilter} onChange={(event) => {
+              setTemplateFilter(event.currentTarget.value);
+              setPage(1);
+            }}>
+              <option value="">All templates</option>
+              {templateOptions.map((template) => (
+                <option key={template.id} value={template.id}>{template.key} · v{template.version}</option>
+              ))}
+            </select>
+          </label>
+          <label>From date<input type="date" value={fromFilter} onChange={(event) => {
+            setFromFilter(event.currentTarget.value);
+            setPage(1);
+          }} /></label>
+          <label>To date<input type="date" value={toFilter} onChange={(event) => {
+            setToFilter(event.currentTarget.value);
+            setPage(1);
+          }} /></label>
+          {(statusFilter || templateFilter || fromFilter || toFilter) && (
+            <button type="button" className="filter-reset" onClick={() => {
+              setStatusFilter("");
+              setTemplateFilter("");
+              setFromFilter("");
+              setToFilter("");
+              setPage(1);
+            }}>Clear filters</button>
+          )}
+        </div>
         {!loading && documents.length === 0
-          ? <div className="app-empty"><span className="empty-icon"><Upload size={26} /></span><h2>No documents yet</h2><p>Upload a PDF, image or spreadsheet to begin.</p></div>
+          ? <div className="app-empty"><span className="empty-icon"><Upload size={26} /></span><h2>{statusFilter || templateFilter || fromFilter || toFilter ? "No documents match these filters" : "No documents yet"}</h2><p>{statusFilter || templateFilter || fromFilter || toFilter ? "Try changing or clearing the selected filters." : "Upload a PDF, image or spreadsheet to begin."}</p></div>
           : <ul>{documents.map((document) => (
             <li key={document.id}>
               <div><strong>{document.name}</strong><span>{displayDate(document.createdAt)}</span></div>
-              <span className="document-status">{document.status}</span>
+              <span className={statusClass(document.status)}>{document.status.replaceAll("_", " ")}</span>
               {document.approvedRunId && (
                 <span className="export-format-links" aria-label="Export approved extraction">
                   {(["json", "csv", "xlsx"] as const).map((format) => (
@@ -234,6 +337,15 @@ export function DocumentsPanel({ title }: { title: string }) {
               <a href={`/api/documents/${document.id}/download`} aria-label={`Download ${document.name}`}><Download size={17} /></a>
             </li>
           ))}</ul>}
+        <nav className="document-pagination" aria-label="Document pages">
+          <span>{pagination.total} documents · Page {pagination.page} of {Math.max(pagination.totalPages, 1)}</span>
+          <button type="button" aria-label="Previous page" disabled={pagination.page <= 1 || loading} onClick={() => setPage((current) => Math.max(current - 1, 1))}>
+            <ChevronLeft size={16} /> Previous
+          </button>
+          <button type="button" aria-label="Next page" disabled={pagination.page >= pagination.totalPages || loading} onClick={() => setPage((current) => current + 1)}>
+            Next <ChevronRight size={16} />
+          </button>
+        </nav>
       </section>
     </main>
   );

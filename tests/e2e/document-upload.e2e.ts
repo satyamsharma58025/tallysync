@@ -63,6 +63,7 @@ test("signs in, uploads a document and detects a duplicate", async ({ page, requ
   await fileInput.setInputFiles(file);
   await expect(page.getByText("Duplicate already in workspace").last()).toBeVisible();
   await expect(page.locator(".document-list li")).toHaveCount(1);
+  await expect(page.locator(".document-status")).toHaveText("uploaded");
 
   if (!process.env.DATABASE_ADMIN_URL) throw new Error("Admin database connection is unavailable.");
   const runId = randomUUID();
@@ -75,6 +76,10 @@ test("signs in, uploads a document and detects a duplicate", async ({ page, requ
       where tenant_id = ${user.default_tenant_id} and name = ${file.name}
       order by created_at desc limit 1`;
     if (!uploaded?.id) throw new Error("Uploaded document was not found in the database.");
+    await admin`update documents set status = 'failed' where id = ${uploaded.id}`;
+    await expect(page.locator(".document-status")).toHaveText("failed", { timeout: 10_000 });
+    await page.getByRole("combobox", { name: "Status" }).selectOption("failed");
+    await expect(page.locator(".document-list li")).toHaveCount(1);
 
     await admin`insert into templates (id, tenant_id, key, version, json_schema, rules, status)
       values (${templateId}, ${user.default_tenant_id}, ${`smoke-${runId}`}, 1,
@@ -92,7 +97,48 @@ test("signs in, uploads a document and detects a duplicate", async ({ page, requ
       (tenant_id, run_id, path, value, confidence)
       values (${user.default_tenant_id}, ${runId}, 'vendor.name',
         ${JSON.stringify('=HYPERLINK("https://example.test","open")')}::jsonb, 0.8)`;
+    const olderDocuments = [
+      { id: randomUUID(), name: "older-failed.pdf", status: "failed", sha256: "a".repeat(64), createdAt: new Date(Date.now() - 172_800_000).toISOString() },
+      { id: randomUUID(), name: "older-uploaded.pdf", status: "uploaded", sha256: "b".repeat(64), createdAt: new Date(Date.now() - 86_400_000).toISOString() },
+    ];
+    for (const older of olderDocuments) {
+      await admin`insert into documents
+        (id, tenant_id, name, status, storage_key, sha256, metadata, created_at)
+        values (${older.id}, ${user.default_tenant_id}, ${older.name}, ${older.status},
+          ${`${user.default_tenant_id}/${older.id}`}, ${older.sha256}, '{}'::jsonb, ${older.createdAt})`;
+    }
     await admin`update documents set status = 'needs_review' where id = ${uploaded.id}`;
+
+    const firstPage = await page.context().request.get(
+      new URL("/api/documents?page=1&pageSize=1", authenticatedOrigin).toString(),
+    );
+    expect(firstPage.status()).toBe(200);
+    expect(await firstPage.json()).toMatchObject({
+      pagination: { page: 1, pageSize: 1, total: 3, totalPages: 3 },
+    });
+    const outOfRangePage = await page.context().request.get(
+      new URL("/api/documents?page=99&pageSize=1", authenticatedOrigin).toString(),
+    );
+    expect(await outOfRangePage.json()).toMatchObject({
+      pagination: { page: 3, totalPages: 3 },
+    });
+    const templateFiltered = await page.context().request.get(
+      new URL(`/api/documents?templateId=${templateId}`, authenticatedOrigin).toString(),
+    );
+    expect(await templateFiltered.json()).toMatchObject({
+      pagination: { total: 1 },
+    });
+    const date = new Date().toISOString().slice(0, 10);
+    const dateFiltered = await page.context().request.get(
+      new URL(`/api/documents?from=${date}&to=${date}`, authenticatedOrigin).toString(),
+    );
+    expect(await dateFiltered.json()).toMatchObject({
+      pagination: { total: 1 },
+    });
+    const invalidDateRange = await page.context().request.get(
+      new URL("/api/documents?from=2026-02-01&to=2026-01-01", authenticatedOrigin).toString(),
+    );
+    expect(invalidDateRange.status()).toBe(400);
 
     const exportUrl = new URL(`/api/extractions/${runId}/export?format=json`, authenticatedOrigin);
     const pendingExport = await page.context().request.get(exportUrl.toString());

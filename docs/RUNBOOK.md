@@ -32,6 +32,8 @@ The configured S3 endpoint must also be reachable from the user's browser becaus
 
                                                                                                                                                                                                                                                 Approved extraction results can be downloaded as nested JSON, field-path/value CSV, or XLSX from the documents list or review page. Exports are tenant-scoped and are unavailable until a run is approved.
 
+                                                                                                                                                                                                                                                The Inbox and Documents views fetch 25 rows per page and support status, template, and inclusive UTC date filters. While the browser tab is visible, document status chips refresh every five seconds.
+
 ## Validation
 
 ```bash
