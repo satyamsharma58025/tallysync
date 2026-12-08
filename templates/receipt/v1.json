@@ -42,7 +42,7 @@
     { "type": "required", "path": "merchant.name", "severity": "error", "message": "Merchant name is required." },
     { "type": "regex", "path": "currency", "pattern": "^[A-Z]{3}$", "severity": "error", "message": "Currency must be a three-letter uppercase code." },
     { "type": "date_range", "path": "transaction_date", "min": "1900-01-01", "max": "today", "severity": "warning", "message": "Transaction date is outside the expected range." },
-    { "type": "sum", "items_path": "items", "value_path": "amount", "total_path": "subtotal", "tolerance": 0.02, "severity": "warning", "message": "Receipt item amounts do not match the subtotal." },
+    { "type": "sum", "items_path": "items", "quantity_path": "quantity", "unit_price_path": "unit_price", "total_path": "subtotal", "tolerance": 0.02, "severity": "warning", "message": "Receipt item amounts do not match the subtotal." },
     { "type": "sum", "values": ["subtotal", "tax"], "total_path": "total", "tolerance": 0.02, "severity": "warning", "message": "Subtotal and tax do not match the total." }
   ]
 }

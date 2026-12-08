@@ -5,6 +5,7 @@ import type {
   LayoutEvidence,
   ValidationIssue,
 } from "./types";
+import { validateExtractionRules } from "./validation";
 
 type JsonRecord = Record<string, unknown>;
 
@@ -57,79 +58,20 @@ function requiredFieldIssues(
   return issues;
 }
 
-function plausibleDateIssues(value: unknown, path = ""): ValidationIssue[] {
-  if (Array.isArray(value)) {
-    return value.flatMap((item, index) => plausibleDateIssues(item, `${path}[${index}]`));
-  }
-  if (!isRecord(value)) {
-    if (!/date/i.test(path) || typeof value !== "string" || !value) return [];
-    const timestamp = Date.parse(value);
-    if (!Number.isFinite(timestamp)) {
-      return [{ path, severity: "error", message: "Date value is not parseable." }];
-    }
-    const year = new Date(timestamp).getUTCFullYear();
-    const currentYear = new Date().getUTCFullYear();
-    if (year < 1900 || year > currentYear + 5) {
-      return [{ path, severity: "warning", message: "Date is outside the expected plausible range." }];
-    }
-    return [];
-  }
-
-  return Object.entries(value).flatMap(([key, child]) =>
-    plausibleDateIssues(child, path ? `${path}.${key}` : key),
-  );
-}
-
-function lineSumIssues(value: unknown, path = ""): ValidationIssue[] {
-  if (Array.isArray(value)) {
-    return value.flatMap((item, index) => lineSumIssues(item, `${path}[${index}]`));
-  }
-  if (!isRecord(value)) return [];
-
-  const issues: ValidationIssue[] = [];
-  for (const [key, child] of Object.entries(value)) {
-    if (
-      Array.isArray(child)
-      && child.length > 0
-      && child.every((item) =>
-        isRecord(item)
-        && typeof item.quantity === "number"
-        && typeof item.unit_price === "number",
-      )
-    ) {
-      const expectedTotal = value.subtotal ?? value.total;
-      if (typeof expectedTotal === "number") {
-        const sum = child.reduce((total, item) => {
-          if (!isRecord(item) || typeof item.quantity !== "number" || typeof item.unit_price !== "number") {
-            return total;
-          }
-          return total + item.quantity * item.unit_price;
-        }, 0);
-        if (Math.round(sum * 100) !== Math.round(expectedTotal * 100)) {
-          const totalPath = value.subtotal !== undefined
-            ? (path ? `${path}.subtotal` : "subtotal")
-            : (path ? `${path}.total` : "total");
-          issues.push({
-            path: totalPath,
-            severity: "warning",
-            message: `Line items sum to ${sum.toFixed(2)}, not ${expectedTotal.toFixed(2)}.`,
-          });
-        }
-      }
-    }
-    if (isRecord(child) || Array.isArray(child)) {
-      issues.push(...lineSumIssues(child, path ? `${path}.${key}` : key));
-    }
-  }
-  return issues;
-}
-
 export function runSelfChecks(data: unknown, template: ExtractionTemplate): ValidationIssue[] {
-  return [
-    ...requiredFieldIssues(data, template.jsonSchema),
-    ...plausibleDateIssues(data),
-    ...lineSumIssues(data),
-  ];
+  const ruleIssues = validateExtractionRules(data, template.rules);
+  const configuredRequiredPaths = new Set(
+    Array.isArray(template.rules)
+      ? template.rules.flatMap((rule) =>
+        isRecord(rule) && rule.type === "required" && typeof rule.path === "string"
+          ? [rule.path]
+          : [],
+      )
+      : [],
+  );
+  const schemaIssues = requiredFieldIssues(data, template.jsonSchema)
+    .filter((issue) => !configuredRequiredPaths.has(issue.path));
+  return [...ruleIssues, ...schemaIssues];
 }
 
 function normalizePath(path: string) {

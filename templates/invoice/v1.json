@@ -46,7 +46,7 @@
     { "type": "regex", "path": "invoice_number", "pattern": "^[A-Za-z0-9][A-Za-z0-9._/-]{0,49}$", "severity": "warning", "message": "Invoice number contains unexpected characters." },
     { "type": "regex", "path": "currency", "pattern": "^[A-Z]{3}$", "severity": "error", "message": "Currency must be a three-letter uppercase code." },
     { "type": "date_range", "path": "invoice_date", "min": "1900-01-01", "max": "today", "severity": "warning", "message": "Invoice date is outside the expected range." },
-    { "type": "sum", "items_path": "line_items", "value_path": "amount", "total_path": "subtotal", "tolerance": 0.02, "severity": "warning", "message": "Line item amounts do not match the subtotal." },
+    { "type": "sum", "items_path": "line_items", "quantity_path": "quantity", "unit_price_path": "unit_price", "total_path": "subtotal", "tolerance": 0.02, "severity": "warning", "message": "Line item amounts do not match the subtotal." },
     { "type": "sum", "values": ["subtotal", "tax"], "total_path": "total", "tolerance": 0.02, "severity": "warning", "message": "Subtotal and tax do not match the total." }
   ]
 }

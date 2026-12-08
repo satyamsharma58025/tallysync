@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { z } from "zod";
+import { validateExtractionRules } from "../src/extraction/validation";
 
 const assets = [
   { key: "invoice", ruleTypes: ["required", "regex", "date_range", "sum"] },
@@ -31,5 +32,6 @@ describe("versioned system extraction templates", () => {
     expect(Object.keys(template.schema)).toContain("type");
     for (const ruleType of ruleTypes) expect(types.has(ruleType)).toBe(true);
     expect(sample).toBeTypeOf("object");
+    expect(validateExtractionRules(sample, template.rules, new Date("2026-01-01T00:00:00.000Z"))).toEqual([]);
   });
 });
