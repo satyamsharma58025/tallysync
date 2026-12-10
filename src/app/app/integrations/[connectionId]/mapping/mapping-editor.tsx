@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { mappingTransformSchema } from "@/connectors/mapping-rules";
+import { diffMappingRules } from "@/connectors/mapping-version-diff";
 import type { MappingRule, MappingTransform } from "@/connectors/mapping-rules";
 
 const transformTypes = [
@@ -73,8 +74,15 @@ interface MappingEditorProps {
   sourceFields: string[];
   destinationFields: string[];
   lookupTables: Array<{ id: string; name: string }>;
+  canManage: boolean;
   initialRules: MappingRule[];
-  versions: Array<{ version: number; status: string; createdAt: string }>;
+  versions: Array<{
+    id: string;
+    version: number;
+    status: string;
+    createdAt: string;
+    rules: MappingRule[];
+  }>;
 }
 
 export function MappingEditor(props: MappingEditorProps) {
@@ -85,11 +93,29 @@ export function MappingEditor(props: MappingEditorProps) {
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [savedVersion, setSavedVersion] = useState<number>();
+  const [draftOriginVersion, setDraftOriginVersion] = useState<number>();
+  const [activatingId, setActivatingId] = useState<string>();
+  const [compareVersion, setCompareVersion] = useState<number>();
+  const [message, setMessage] = useState("");
+  const [previewing, setPreviewing] = useState(false);
+  const [suggesting, setSuggesting] = useState(false);
+  const [preview, setPreview] = useState<{
+    previews: Array<{ runId: string; fields: Record<string, unknown> }>;
+    destinationFields: string[];
+    unmappedRequired: string[];
+    typeMismatches: Array<{ runId: string; message: string }>;
+  }>();
+  const [suggestions, setSuggestions] = useState<Array<{
+    sourcePath: string;
+    destinationPath: string;
+    reason: string;
+  }>>([]);
   const [destinationFields, setDestinationFields] = useState(props.destinationFields);
   const [transformDrafts, setTransformDrafts] = useState<Record<string, string>>({});
 
   function addDestination(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!props.canManage) return;
     const destination = newDestination.trim();
     if (!destination) return;
     setDestinationFields((current) => current.includes(destination) ? current : [...current, destination]);
@@ -97,7 +123,7 @@ export function MappingEditor(props: MappingEditorProps) {
   }
 
   function connectFields(destinationPath: string, sourcePath = selectedSource) {
-    if (!sourcePath) return;
+    if (!props.canManage || !sourcePath) return;
     setRules((current) => [
       ...current.filter((rule) => rule.destinationPath !== destinationPath),
       {
@@ -111,6 +137,7 @@ export function MappingEditor(props: MappingEditorProps) {
 
   function dropSource(event: React.DragEvent<HTMLButtonElement>, destinationPath: string) {
     event.preventDefault();
+    if (!props.canManage) return;
     const sourcePath = event.dataTransfer.getData("text/plain");
     if (sourcePath && props.sourceFields.includes(sourcePath)) {
       connectFields(destinationPath, sourcePath);
@@ -131,8 +158,10 @@ export function MappingEditor(props: MappingEditorProps) {
   }
 
   async function save() {
+    if (!props.canManage) return;
     setSaving(true);
     setError("");
+    setMessage("");
     try {
       const validatedRules = rules.map((rule) => {
         const draft = transformDrafts[rule.destinationPath];
@@ -161,6 +190,7 @@ export function MappingEditor(props: MappingEditorProps) {
         throw new Error(result.error ?? "Unable to save mapping.");
       }
       setSavedVersion(result.version);
+      setDraftOriginVersion(undefined);
       setRules(validatedRules);
       router.refresh();
     } catch (cause) {
@@ -169,6 +199,125 @@ export function MappingEditor(props: MappingEditorProps) {
       setSaving(false);
     }
   }
+
+  async function activateVersion(version: (typeof props.versions)[number]) {
+    if (!props.canManage || version.status === "active") return;
+    if (!window.confirm(`Activate mapping v${version.version} for ${props.connectionName}?`)) return;
+    setActivatingId(version.id);
+    setError("");
+    setMessage("");
+    try {
+      const response = await fetch(
+        `/api/connections/${props.connectionId}/mappings/${version.id}/activate`,
+        { method: "POST" },
+      );
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error ?? "Unable to activate mapping.");
+      setMessage(`Mapping v${version.version} is now active.`);
+      router.refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to activate mapping.");
+    } finally {
+      setActivatingId(undefined);
+    }
+  }
+
+  async function previewMapping() {
+    setPreviewing(true);
+    setError("");
+    try {
+      const response = await fetch(
+        `/api/connections/${props.connectionId}/mappings/preview`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            templateId: props.templateId,
+            templateVersion: props.templateVersion,
+            rules,
+          }),
+        },
+      );
+      const result = await response.json() as {
+        error?: string;
+        previews?: Array<{ runId: string; fields: Record<string, unknown> }>;
+        destinationFields?: string[];
+        unmappedRequired?: string[];
+        typeMismatches?: Array<{ runId: string; message: string }>;
+      };
+      if (!response.ok) throw new Error(result.error ?? "Unable to preview mapping.");
+      setPreview({
+        previews: result.previews ?? [],
+        destinationFields: result.destinationFields ?? [],
+        unmappedRequired: result.unmappedRequired ?? [],
+        typeMismatches: result.typeMismatches ?? [],
+      });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to preview mapping.");
+    } finally {
+      setPreviewing(false);
+    }
+  }
+
+  async function suggestMappings() {
+    setSuggesting(true);
+    setError("");
+    setSuggestions([]);
+    try {
+      const response = await fetch(
+        `/api/connections/${props.connectionId}/mappings/suggest`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            sourceFields: props.sourceFields,
+            destinationFields,
+          }),
+        },
+      );
+      const result = await response.json() as {
+        error?: string;
+        suggestions?: Array<{ sourcePath: string; destinationPath: string; reason: string }>;
+      };
+      if (!response.ok) throw new Error(result.error ?? "Unable to suggest mappings.");
+      setSuggestions(result.suggestions ?? []);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to suggest mappings.");
+    } finally {
+      setSuggesting(false);
+    }
+  }
+
+  function acceptSuggestion(suggestion: (typeof suggestions)[number]) {
+    setRules((current) => [
+      ...current.filter((rule) => rule.destinationPath !== suggestion.destinationPath),
+      {
+        sourcePath: suggestion.sourcePath,
+        destinationPath: suggestion.destinationPath,
+        transform: { type: "identity" },
+      },
+    ]);
+    setSuggestions((current) => current.filter((item) =>
+      item.sourcePath !== suggestion.sourcePath
+      || item.destinationPath !== suggestion.destinationPath,
+    ));
+  }
+
+  function restoreVersion(version: (typeof props.versions)[number]) {
+    if (!props.canManage) return;
+    setRules(version.rules);
+    setTransformDrafts({});
+    setSavedVersion(undefined);
+    setDraftOriginVersion(version.version);
+    setError("");
+    setMessage(`Loaded v${version.version} as a draft. Save to create a new mapping version.`);
+  }
+
+  const latestVersion = props.versions[0];
+  const comparedVersion = props.versions.find((version) => version.version === compareVersion);
+  const differences = comparedVersion && latestVersion
+    ? diffMappingRules(comparedVersion.rules, latestVersion.rules)
+    : [];
 
   return (
     <section className="mapping-page">
@@ -229,7 +378,7 @@ export function MappingEditor(props: MappingEditorProps) {
             <div><p>DESTINATION</p><h2 id="mapping-destination-heading">{props.connectionName}</h2></div>
             <span>{destinationFields.length} fields</span>
           </div>
-          <form className="mapping-add-field" onSubmit={addDestination}>
+          {props.canManage && <form className="mapping-add-field" onSubmit={addDestination}>
             <label htmlFor="mapping-destination">Destination field</label>
             <input
               id="mapping-destination"
@@ -239,7 +388,7 @@ export function MappingEditor(props: MappingEditorProps) {
               maxLength={500}
             />
             <button type="submit" className="filter-reset">Add</button>
-          </form>
+          </form>}
           {destinationFields.length ? (
             <ul className="mapping-field-list">
               {destinationFields.map((path) => {
@@ -248,6 +397,7 @@ export function MappingEditor(props: MappingEditorProps) {
                   <li key={path}>
                     <button
                       type="button"
+                      disabled={!props.canManage}
                       className={selectedSource ? "mapping-drop-target" : ""}
                       style={{ paddingInlineStart: `${10 + (path.split(".").length - 1) * 14}px` }}
                       onClick={() => connectFields(path)}
@@ -284,65 +434,70 @@ export function MappingEditor(props: MappingEditorProps) {
                   <b aria-hidden="true">→</b>
                   <span>{rule.destinationPath}</span>
                   <div className="mapping-transform">
-                  <span>Transform</span>
-                  <select
-                    aria-label={`Transform type for ${rule.destinationPath}`}
-                    value={rule.transform.type}
-                    onChange={(event) => {
-                      const type = transformTypes.find((candidate) => candidate === event.target.value);
-                      if (!type) return;
-                      const transform = initialTransform(type, rule.sourcePath);
-                      const transformJson = JSON.stringify(transform, null, 2);
-                      setTransformDrafts((current) => ({
-                        ...current,
-                        [rule.destinationPath]: transformJson,
-                      }));
-                      setRules((current) => current.map((entry) =>
-                        entry.destinationPath === rule.destinationPath
-                          ? { ...entry, transform }
-                          : entry,
-                      ));
-                    }}
-                  >
-                    {transformTypes.map((type) => <option key={type} value={type}>{type}</option>)}
-                  </select>
-                  <textarea
-                    aria-label={`Transform configuration for ${rule.destinationPath}`}
-                    rows={3}
-                    spellCheck={false}
-                    value={transformDrafts[rule.destinationPath] ?? JSON.stringify(rule.transform, null, 2)}
-                    onChange={(event) => updateTransform(rule, event.target.value)}
-                  />
-                  {lookupTransform && (
-                    <div className="mapping-transform">
-                      <span>Lookup table</span>
-                      <select
-                        aria-label={`Lookup table for ${rule.destinationPath}`}
-                        value={props.lookupTables.some((table) => table.id === lookupTransform.tableId)
-                          ? lookupTransform.tableId
-                          : ""}
-                        onChange={(event) => updateTransform(rule, JSON.stringify({
-                          ...lookupTransform,
-                          tableId: event.target.value,
-                        }, null, 2))}
-                      >
-                        <option value="" disabled>Select a lookup table</option>
-                        {props.lookupTables.map((table) => (
-                          <option key={table.id} value={table.id}>{table.name}</option>
-                        ))}
-                      </select>
-                    </div>
-                  )}
-                  </div>
-                  <button
-                    type="button"
-                    aria-label={`Remove mapping to ${rule.destinationPath}`}
-                    onClick={() => setRules((current) =>
-                      current.filter((entry) => entry.destinationPath !== rule.destinationPath),
+                    <span>Transform</span>
+                    <select
+                      aria-label={`Transform type for ${rule.destinationPath}`}
+                      disabled={!props.canManage}
+                      value={rule.transform.type}
+                      onChange={(event) => {
+                        const type = transformTypes.find((candidate) => candidate === event.target.value);
+                        if (!type) return;
+                        const transform = initialTransform(type, rule.sourcePath);
+                        const transformJson = JSON.stringify(transform, null, 2);
+                        setTransformDrafts((current) => ({
+                          ...current,
+                          [rule.destinationPath]: transformJson,
+                        }));
+                        setRules((current) => current.map((entry) =>
+                          entry.destinationPath === rule.destinationPath
+                            ? { ...entry, transform }
+                            : entry,
+                        ));
+                      }}
+                    >
+                      {transformTypes.map((type) => <option key={type} value={type}>{type}</option>)}
+                    </select>
+                    <textarea
+                      aria-label={`Transform configuration for ${rule.destinationPath}`}
+                      disabled={!props.canManage}
+                      rows={3}
+                      spellCheck={false}
+                      value={transformDrafts[rule.destinationPath] ?? JSON.stringify(rule.transform, null, 2)}
+                      onChange={(event) => updateTransform(rule, event.target.value)}
+                    />
+                    {lookupTransform && (
+                      <div className="mapping-transform">
+                        <span>Lookup table</span>
+                        <select
+                          aria-label={`Lookup table for ${rule.destinationPath}`}
+                          disabled={!props.canManage}
+                          value={props.lookupTables.some((table) => table.id === lookupTransform.tableId)
+                            ? lookupTransform.tableId
+                            : ""}
+                          onChange={(event) => updateTransform(rule, JSON.stringify({
+                            ...lookupTransform,
+                            tableId: event.target.value,
+                          }, null, 2))}
+                        >
+                          <option value="" disabled>Select a lookup table</option>
+                          {props.lookupTables.map((table) => (
+                            <option key={table.id} value={table.id}>{table.name}</option>
+                          ))}
+                        </select>
+                      </div>
                     )}
-                  >
-                    Remove
-                  </button>
+                  </div>
+                  {props.canManage && (
+                    <button
+                      type="button"
+                      aria-label={`Remove mapping to ${rule.destinationPath}`}
+                      onClick={() => setRules((current) =>
+                        current.filter((entry) => entry.destinationPath !== rule.destinationPath),
+                      )}
+                    >
+                      Remove
+                    </button>
+                  )}
                 </li>
               );
             })}
@@ -359,18 +514,148 @@ export function MappingEditor(props: MappingEditorProps) {
                 <strong>v{version.version}</strong>
                 <span>{version.status}</span>
                 <time dateTime={version.createdAt}>{new Date(version.createdAt).toLocaleString()}</time>
+                {props.canManage && (
+                  <>
+                    <button type="button" className="filter-reset" onClick={() => restoreVersion(version)}>
+                      Restore as new draft
+                    </button>
+                    <button
+                      type="button"
+                      className="filter-reset"
+                      disabled={version.status === "active" || activatingId === version.id}
+                      onClick={() => void activateVersion(version)}
+                    >
+                      {version.status === "active" ? "Active" : activatingId === version.id ? "Activating…" : "Activate"}
+                    </button>
+                  </>
+                )}
               </li>
             ))}
           </ol>
         ) : <p>No saved versions yet.</p>}
       </section>
 
-      <div className="mapping-save-row">
-        {error && <p className="mapping-error" role="alert">{error}</p>}
-        <button type="button" className="app-primary" disabled={saving} onClick={save}>
-          {saving ? "Saving…" : "Save as new version"}
-        </button>
-      </div>
+      {props.versions.length > 1 && (
+        <section className="mapping-version-diff">
+          <label>
+            <span>Compare an older version with latest v{latestVersion?.version}</span>
+            <select
+              value={compareVersion ?? ""}
+              onChange={(event) => setCompareVersion(event.target.value ? Number(event.target.value) : undefined)}
+            >
+              <option value="">Choose version</option>
+              {props.versions.slice(1).map((version) => (
+                <option key={version.version} value={version.version}>v{version.version}</option>
+              ))}
+            </select>
+          </label>
+          {comparedVersion && (
+            <div>
+              <h3>Changes from v{comparedVersion.version} to v{latestVersion?.version}</h3>
+              {differences.length ? (
+                <ul>
+                  {differences.map((difference) => (
+                    <li key={difference.destinationPath}>
+                      <strong>{difference.type}</strong>
+                      <code>{difference.destinationPath}</code>
+                      {difference.before && (
+                        <code>{JSON.stringify({
+                          sourcePath: difference.before.sourcePath,
+                          transform: difference.before.transform,
+                        })}</code>
+                      )}
+                      {difference.after && (
+                        <code>{JSON.stringify({
+                          sourcePath: difference.after.sourcePath,
+                          transform: difference.after.transform,
+                        })}</code>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              ) : <p>No rule changes between these versions.</p>}
+            </div>
+          )}
+        </section>
+      )}
+
+      {props.canManage && (
+        <section className="mapping-preview">
+          <div className="mapping-panel-heading">
+            <div><p>VALIDATION</p><h2>Live preview</h2></div>
+            <button type="button" className="filter-reset" disabled={previewing} onClick={() => void previewMapping()}>
+              {previewing ? "Previewing…" : "Preview last 5 approved runs"}
+            </button>
+          </div>
+          {preview ? (
+            preview.previews.length ? (
+              <>
+                {preview.unmappedRequired.length > 0 && (
+                  <p className="mapping-error" role="alert">
+                    Unmapped required destination fields: {preview.unmappedRequired.join(", ")}
+                  </p>
+                )}
+                {preview.typeMismatches.map((mismatch) => (
+                  <p key={mismatch.runId} className="mapping-error" role="alert">
+                    {mismatch.runId}: {mismatch.message}
+                  </p>
+                ))}
+                <ul className="mapping-preview-list">
+                  {preview.previews.map((item) => (
+                    <li key={item.runId}>
+                      <strong>{item.runId}</strong>
+                      <code>{JSON.stringify(item.fields)}</code>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : <p className="mapping-hint">No approved runs are available for this template yet.</p>
+          ) : <p className="mapping-hint">Preview mapping output from the latest approved runs without sending anything.</p>}
+        </section>
+      )}
+
+      {props.canManage && (
+        <section className="mapping-suggestions">
+          <div className="mapping-panel-heading">
+            <div><p>AI ASSISTANT</p><h2>Mapping suggestions</h2></div>
+            <button type="button" className="filter-reset" disabled={suggesting} onClick={() => void suggestMappings()}>
+              {suggesting ? "Suggesting…" : "Suggest mappings"}
+            </button>
+          </div>
+          {suggestions.length ? (
+            <ul>
+              {suggestions.map((suggestion) => (
+                <li key={`${suggestion.sourcePath}:${suggestion.destinationPath}`}>
+                  <code>{suggestion.sourcePath} → {suggestion.destinationPath}</code>
+                  <span>{suggestion.reason}</span>
+                  <button type="button" className="filter-reset" onClick={() => acceptSuggestion(suggestion)}>Accept</button>
+                  <button
+                    type="button"
+                    className="filter-reset"
+                    onClick={() => setSuggestions((current) => current.filter((item) =>
+                      item.sourcePath !== suggestion.sourcePath
+                      || item.destinationPath !== suggestion.destinationPath,
+                    ))}
+                  >
+                    Reject
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : <p className="mapping-hint">Suggestions are shown for acceptance; nothing is changed automatically.</p>}
+        </section>
+      )}
+
+      {props.canManage && (
+        <div className="mapping-save-row">
+          {message && <p className="lookup-message" role="status">{message}</p>}
+          {error && <p className="mapping-error" role="alert">{error}</p>}
+          {draftOriginVersion && <span>Draft restored from v{draftOriginVersion}</span>}
+          <button type="button" className="app-primary" disabled={saving} onClick={save}>
+            {saving ? "Saving…" : "Save as new version"}
+          </button>
+        </div>
+      )}
     </section>
   );
 }

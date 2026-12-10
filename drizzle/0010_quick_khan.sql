@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "mappings_one_active_version_idx" ON "mappings" USING btree ("tenant_id","connection_id","template_id","template_version") WHERE "mappings"."status" = 'active';

@@ -1,6 +1,6 @@
-import { and, desc, eq, inArray, isNull, or } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne, or } from "drizzle-orm";
 import { withTenant } from "../db";
-import { connections, lookupTables, mappings, templates } from "../db/schema";
+import { auditEvents, connections, lookupTables, mappings, templates } from "../db/schema";
 import { schemaFieldPaths } from "./mapping-rules";
 import type { MappingRule } from "./mapping-rules";
 
@@ -93,5 +93,79 @@ export async function saveMappingVersion(
     });
     if (!mapping) throw new Error("Mapping version was not created.");
     return { state: "saved" as const, mapping };
+  });
+}
+
+export async function activateMappingVersion(
+  tenantId: string,
+  actorId: string,
+  connectionId: string,
+  mappingId: string,
+) {
+  return withTenant(tenantId, async (tx) => {
+    const [connection] = await tx.select({ id: connections.id })
+      .from(connections)
+      .where(and(
+        eq(connections.id, connectionId),
+        eq(connections.tenantId, tenantId),
+      ))
+      .for("update")
+      .limit(1);
+    if (!connection) return { state: "connection_not_found" as const };
+
+    const [mapping] = await tx.select({
+      id: mappings.id,
+      templateId: mappings.templateId,
+      templateVersion: mappings.templateVersion,
+      version: mappings.version,
+    }).from(mappings)
+      .where(and(
+        eq(mappings.id, mappingId),
+        eq(mappings.tenantId, tenantId),
+        eq(mappings.connectionId, connectionId),
+      ))
+      .for("update")
+      .limit(1);
+    if (!mapping) return { state: "mapping_not_found" as const };
+
+    const [template] = await tx.select({ id: templates.id })
+      .from(templates)
+      .where(and(
+        eq(templates.id, mapping.templateId),
+        eq(templates.version, mapping.templateVersion),
+        eq(templates.status, "active"),
+        or(isNull(templates.tenantId), eq(templates.tenantId, tenantId)),
+      ))
+      .limit(1);
+    if (!template) return { state: "template_not_found" as const };
+
+    await tx.update(mappings).set({ status: "draft" })
+      .where(and(
+        eq(mappings.tenantId, tenantId),
+        eq(mappings.connectionId, connectionId),
+        eq(mappings.templateId, mapping.templateId),
+        eq(mappings.templateVersion, mapping.templateVersion),
+        eq(mappings.status, "active"),
+        ne(mappings.id, mapping.id),
+      ));
+    await tx.update(mappings).set({ status: "active" })
+      .where(and(
+        eq(mappings.id, mapping.id),
+        eq(mappings.tenantId, tenantId),
+      ));
+    await tx.insert(auditEvents).values({
+      tenantId,
+      actor: actorId,
+      action: "mapping.activated",
+      entityType: "mapping",
+      entityId: mapping.id,
+      payload: {
+        connectionId,
+        templateId: mapping.templateId,
+        templateVersion: mapping.templateVersion,
+        version: mapping.version,
+      },
+    });
+    return { state: "activated" as const, mapping };
   });
 }

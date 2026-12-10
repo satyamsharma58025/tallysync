@@ -4,7 +4,7 @@ import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { getDatabase, withTenant } from "../src/db";
-import { saveMappingVersion } from "../src/connectors/mapping-store";
+import { activateMappingVersion, saveMappingVersion } from "../src/connectors/mapping-store";
 import {
   auditEvents,
   connections,
@@ -469,5 +469,46 @@ describe.skipIf(!integration)("PostgreSQL tenant row security", () => {
         transform: { type: "identity" },
       }],
     })).resolves.toMatchObject({ state: "invalid_source_path" });
+  });
+
+  it("activates only a mapping owned by the tenant and replaces the previous active version", async () => {
+    const first = await saveMappingVersion(tenantA, {
+      connectionId: connectionA,
+      templateId: templateA,
+      templateVersion: 1,
+      rules: [{ sourcePath: "total", destinationPath: "amount", transform: { type: "identity" } }],
+    });
+    expect(first.state).toBe("saved");
+    if (first.state !== "saved") return;
+    await expect(activateMappingVersion(tenantA, userA, connectionA, first.mapping.id))
+      .resolves.toMatchObject({ state: "activated" });
+
+    const second = await saveMappingVersion(tenantA, {
+      connectionId: connectionA,
+      templateId: templateA,
+      templateVersion: 1,
+      rules: [{
+        sourcePath: "total",
+        destinationPath: "amount",
+        transform: { type: "round", decimals: 0, mode: "round" },
+      }],
+    });
+    expect(second.state).toBe("saved");
+    if (second.state !== "saved") return;
+    await expect(activateMappingVersion(tenantA, userA, connectionA, second.mapping.id))
+      .resolves.toMatchObject({ state: "activated" });
+
+    const active = await withTenant(tenantA, (tx) =>
+      tx.select({ id: mappings.id, status: mappings.status })
+        .from(mappings)
+        .where(and(
+          eq(mappings.connectionId, connectionA),
+          eq(mappings.templateId, templateA),
+          eq(mappings.status, "active"),
+        )),
+    );
+    expect(active).toEqual([{ id: second.mapping.id, status: "active" }]);
+    await expect(activateMappingVersion(tenantA, userA, connectionA, mappingB))
+      .resolves.toMatchObject({ state: "mapping_not_found" });
   });
 });

@@ -342,6 +342,9 @@ export const mappings = pgTable("mappings", {
   ),
   uniqueIndex("mappings_tenant_id_id_idx").on(table.tenantId, table.id),
   index("mappings_tenant_connection_status_idx").on(table.tenantId, table.connectionId, table.status),
+  uniqueIndex("mappings_one_active_version_idx")
+    .on(table.tenantId, table.connectionId, table.templateId, table.templateVersion)
+    .where(sql`${table.status} = 'active'`),
   foreignKey({
     name: "mappings_tenant_connection_fk",
     columns: [table.tenantId, table.connectionId],

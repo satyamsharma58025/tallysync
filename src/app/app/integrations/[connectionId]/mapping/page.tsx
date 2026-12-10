@@ -94,15 +94,18 @@ export default async function MappingPage({
       ))
       .orderBy(desc(mappings.version)),
   );
+  const versionHistory = versions.map((version) => {
+    const parsedRules = mappingRulesSchema.safeParse(version.rules);
+    if (!parsedRules.success) throw new Error(`Stored mapping version ${version.version} is invalid.`);
+    return { ...version, rules: parsedRules.data };
+  });
   const availableLookupTables = await withTenant(actor.tenantId, (tx) =>
     tx.select({ id: lookupTables.id, name: lookupTables.name })
       .from(lookupTables)
       .where(eq(lookupTables.tenantId, actor.tenantId))
       .orderBy(lookupTables.name),
   );
-  const latest = versions[0];
-  const parsedRules = mappingRulesSchema.safeParse(latest?.rules ?? []);
-  if (!parsedRules.success) throw new Error("Stored mapping rules are invalid.");
+  const latest = versionHistory[0];
 
   const connector = await connectorRegistry.get(connection.connectorId);
   const destinationSchema = connector.mappingTargetSchema
@@ -129,11 +132,14 @@ export default async function MappingPage({
         sourceFields={schemaFieldPaths(selectedTemplate.jsonSchema)}
         destinationFields={schemaFieldPaths(destinationSchema)}
         lookupTables={availableLookupTables}
-        initialRules={parsedRules.data}
-        versions={versions.map((version) => ({
+        initialRules={latest?.rules ?? []}
+        canManage={actor.role === "owner" || actor.role === "admin"}
+        versions={versionHistory.map((version) => ({
+          id: version.id,
           version: version.version,
           status: version.status,
           createdAt: version.createdAt.toISOString(),
+          rules: version.rules,
         }))}
       />
     </main>
