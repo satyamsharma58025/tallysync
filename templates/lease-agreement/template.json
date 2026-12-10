@@ -103,10 +103,5 @@
     "premises": "Synthetic premises 1",
     "lease_start": "2025-02-14",
     "rent_amount": 125.5
-  },
-  "accuracyBadge": {
-    "status": "verified",
-    "fieldF1": 1,
-    "source": "snapshot"
   }
 }

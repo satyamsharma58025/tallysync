@@ -30,11 +30,7 @@ describe("versioned system extraction templates", () => {
       return undefined;
     }));
 
-    expect(template).toMatchObject({
-      key,
-      version: 1,
-      accuracyBadge: { status: "verified", source: "snapshot" },
-    });
+    expect(template).toMatchObject({ key, version: 1 });
     expect(Object.keys(template.schema)).toContain("type");
     for (const ruleType of ruleTypes) expect(types.has(ruleType)).toBe(true);
     expect(sample).toBeTypeOf("object");
@@ -61,7 +57,6 @@ describe("versioned system extraction templates", () => {
       mappingPresets: [],
       sampleFile: "sample.json",
       expectedOutput: {},
-      accuracyBadge: { status: "beta", fieldF1: null, source: "snapshot" },
     };
     expect(templateFormatSchema.safeParse({ ...base, functionGroup: "unknown" }).success).toBe(false);
     expect(templateFormatSchema.safeParse({ ...base, sampleFile: "../sample.json" }).success).toBe(false);

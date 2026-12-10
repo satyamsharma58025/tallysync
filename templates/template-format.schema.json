@@ -103,43 +103,6 @@
         "type": "string"
       },
       "additionalProperties": {}
-    },
-    "accuracyBadge": {
-      "type": "object",
-      "properties": {
-        "status": {
-          "type": "string",
-          "enum": [
-            "verified",
-            "beta"
-          ]
-        },
-        "fieldF1": {
-          "anyOf": [
-            {
-              "type": "number",
-              "minimum": 0,
-              "maximum": 1
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "source": {
-          "type": "string",
-          "enum": [
-            "snapshot",
-            "live"
-          ]
-        }
-      },
-      "required": [
-        "status",
-        "fieldF1",
-        "source"
-      ],
-      "additionalProperties": false
     }
   },
   "required": [
@@ -155,8 +118,7 @@
     "suggestedConnectors",
     "mappingPresets",
     "sampleFile",
-    "expectedOutput",
-    "accuracyBadge"
+    "expectedOutput"
   ],
   "additionalProperties": false
 }

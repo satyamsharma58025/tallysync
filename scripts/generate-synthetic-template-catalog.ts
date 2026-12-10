@@ -440,7 +440,7 @@ function makeAsset(template: CatalogTemplate) {
     mappingPresets: [],
     sampleFile: "sample.json",
     expectedOutput: makeDocument(template, 0),
-    accuracyBadge: { status: "beta", fieldF1: null, source: "snapshot" },
+
   });
 }
 

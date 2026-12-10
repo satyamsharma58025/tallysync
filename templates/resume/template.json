@@ -69,10 +69,5 @@
   "sampleFile": "sample.json",
   "expectedOutput": {
     "full_name": "Synthetic full name 1"
-  },
-  "accuracyBadge": {
-    "status": "verified",
-    "fieldF1": 1,
-    "source": "snapshot"
   }
 }

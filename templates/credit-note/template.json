@@ -106,10 +106,5 @@
     "invoice_reference": "Synthetic invoice reference 1",
     "currency": "USD",
     "credit_amount": 125.5
-  },
-  "accuracyBadge": {
-    "status": "verified",
-    "fieldF1": 1,
-    "source": "snapshot"
   }
 }

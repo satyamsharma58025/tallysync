@@ -1,5 +1,19 @@
 # Extraction evaluation
 
-The benchmark contains 20 synthetic, anonymized invoice, receipt and generic-table documents with expected JSON. `predictions.json` contains the current field-level prediction snapshot. `npm run eval` scores exact field paths and values using micro precision, recall and F1, then fails if F1 is more than two percentage points below `baseline.json`.
+The committed synthetic benchmark has 98 documents across 25 template keys. `npm run eval` scores the committed prediction snapshot as a fast CI check; it is not a measurement of live model accuracy.
 
-To evaluate a new extraction build, replace the prediction snapshot with provider output keyed by the golden case IDs and run the same command. Keep the synthetic documents and expected values independent of predictions; never add real personal or financial data.
+Run the real Claude provider over the full benchmark with:
+
+```sh
+CLAUDE_API_KEY=... npm run eval:live
+```
+
+The command writes `eval/results/<date>.json`, including per-document and per-template field precision, recall and F1, input/output token counts, and estimated USD cost. Cost estimates default to USD 3 per million input tokens and USD 15 per million output tokens; override them with `CLAUDE_INPUT_USD_PER_MILLION` and `CLAUDE_OUTPUT_USD_PER_MILLION`. These estimates exclude provider-specific cached-token or other billing adjustments.
+
+GitHub Actions runs live evaluation manually and nightly using the `CLAUDE_API_KEY` repository secret. Results are uploaded as artifacts and summarized in the workflow job summary. The workflow compares F1 to `live-baseline.json`, failing for any accepted template that drops by more than two points. The initial baseline is intentionally empty until an owner reviews a live run. Accept a reviewed dated report with:
+
+```sh
+npm run eval:accept-live -- YYYY-MM-DD
+```
+
+Commit the resulting baseline change. New templates without an accepted baseline are listed as unbaselined; they are not silently treated as having a measured score.

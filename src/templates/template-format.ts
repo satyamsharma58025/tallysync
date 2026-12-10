@@ -30,11 +30,6 @@ export const templateFormatSchema = z.object({
   }).strict()),
   sampleFile: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]*\.json$/),
   expectedOutput: z.record(z.string(), z.unknown()),
-  accuracyBadge: z.object({
-    status: z.enum(["verified", "beta"]),
-    fieldF1: z.number().min(0).max(1).nullable(),
-    source: z.enum(["snapshot", "live"]),
-  }).strict(),
 }).strict();
 
 export type TemplateAsset = z.infer<typeof templateFormatSchema>;

@@ -88,10 +88,5 @@
     "issuer": "Synthetic issuer 1",
     "holder_name": "Synthetic holder name 1",
     "document_number": "****-****-1234"
-  },
-  "accuracyBadge": {
-    "status": "verified",
-    "fieldF1": 1,
-    "source": "snapshot"
   }
 }

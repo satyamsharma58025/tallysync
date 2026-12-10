@@ -139,10 +139,5 @@
     "gross_pay": 125.5,
     "deductions": 125.5,
     "net_pay": 125.5
-  },
-  "accuracyBadge": {
-    "status": "verified",
-    "fieldF1": 1,
-    "source": "snapshot"
   }
 }

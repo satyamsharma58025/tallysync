@@ -94,10 +94,5 @@
     "shipper": "Synthetic shipper 1",
     "consignee": "Synthetic consignee 1",
     "carrier": "Synthetic carrier 1"
-  },
-  "accuracyBadge": {
-    "status": "verified",
-    "fieldF1": 1,
-    "source": "snapshot"
   }
 }

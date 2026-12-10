@@ -6,6 +6,7 @@ import { desc, eq } from "drizzle-orm";
 import { AuthorizationError, requireRole } from "@/auth/authorization";
 import { withTenant } from "@/db";
 import { templates } from "@/db/schema";
+import { getLatestLiveTemplateAccuracy } from "@/templates/live-evaluation";
 import { templateFormatSchema } from "@/templates/template-format";
 import { TemplateGallery } from "./template-gallery";
 
@@ -25,6 +26,7 @@ export default async function TemplatesPage() {
 
   const root = join(process.cwd(), "templates");
   const entries = await readdir(root, { withFileTypes: true });
+  const liveAccuracyByTemplate = await getLatestLiveTemplateAccuracy();
   const systemTemplates = await Promise.all(entries
     .filter((entry) => entry.isDirectory())
     .map(async (entry) => {
@@ -43,7 +45,9 @@ export default async function TemplatesPage() {
         languages: template.languages,
         schema: template.schema,
         sample,
-        accuracyBadge: template.accuracyBadge,
+        liveF1: liveAccuracyByTemplate.get(template.key)?.templateVersion === template.version
+          ? liveAccuracyByTemplate.get(template.key)?.f1 ?? null
+          : null,
       };
     }));
 

@@ -100,10 +100,5 @@
     "job_title": "Synthetic job title 1",
     "issue_date": "2025-02-14",
     "start_date": "2025-02-14"
-  },
-  "accuracyBadge": {
-    "status": "verified",
-    "fieldF1": 1,
-    "source": "snapshot"
   }
 }

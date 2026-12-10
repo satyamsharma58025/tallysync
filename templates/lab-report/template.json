@@ -103,10 +103,5 @@
     "collection_date": "2025-02-14",
     "report_date": "2025-02-14",
     "tests": "Synthetic tests 1"
-  },
-  "accuracyBadge": {
-    "status": "verified",
-    "fieldF1": 1,
-    "source": "snapshot"
   }
 }

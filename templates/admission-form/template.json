@@ -90,10 +90,5 @@
     "applicant_name": "Synthetic applicant name 1",
     "program": "Synthetic program 1",
     "requested_start_term": "Synthetic requested start term 1"
-  },
-  "accuracyBadge": {
-    "status": "verified",
-    "fieldF1": 1,
-    "source": "snapshot"
   }
 }

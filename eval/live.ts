@@ -1,10 +1,11 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 import sharp from "sharp";
 import { z } from "zod";
 import { executeExtraction } from "../src/extraction/pipeline";
 import { scoreEvaluation } from "./score";
+import { compareLiveBaseline, liveBaselineSchema } from "./live-baseline";
 import { ClaudeExtractionProvider } from "../src/extraction/providers/claude";
 import type { ExtractionTemplate } from "../src/extraction/types";
 import { templateFormatSchema } from "../src/templates/template-format";
@@ -116,6 +117,15 @@ function formatMetric(name: string, value: number) {
   return `${name}: ${(value * 100).toFixed(2)}%`;
 }
 
+function estimatedCost(inputTokens: number, outputTokens: number) {
+  const inputRate = Number(process.env.CLAUDE_INPUT_USD_PER_MILLION ?? "3");
+  const outputRate = Number(process.env.CLAUDE_OUTPUT_USD_PER_MILLION ?? "15");
+  if (![inputRate, outputRate].every((rate) => Number.isFinite(rate) && rate >= 0)) {
+    throw new Error("Claude token price overrides must be non-negative numbers.");
+  }
+  return (inputTokens * inputRate + outputTokens * outputRate) / 1_000_000;
+}
+
 async function main() {
   if (!process.env.CLAUDE_API_KEY) {
     throw new Error("Set CLAUDE_API_KEY to run live evaluation; no provider request was made.");
@@ -126,7 +136,16 @@ async function main() {
   if (cases.length < 30) throw new Error(`Expected at least 30 golden documents, found ${cases.length}.`);
 
   const provider = new ClaudeExtractionProvider();
-  const predictions: Array<{ id: string; template: string; result: unknown; issues: unknown[]; inputTokens: number; outputTokens: number }> = [];
+  const predictions: Array<{
+    id: string;
+    template: string;
+    templateVersion: number;
+    result: unknown;
+    issues: unknown[];
+    inputTokens: number;
+    outputTokens: number;
+    estimatedCostUsd: number;
+  }> = [];
   for (const testCase of cases) {
     const key = templateKey(testCase.id, testCase.template);
     const template = await loadTemplate(key);
@@ -134,10 +153,12 @@ async function main() {
     predictions.push({
       id: testCase.id,
       template: key,
+      templateVersion: template.version,
       result: result.data,
       issues: result.issues,
       inputTokens: result.inputTokens,
       outputTokens: result.outputTokens,
+      estimatedCostUsd: estimatedCost(result.inputTokens, result.outputTokens),
     });
     console.log(`${testCase.id}: ${result.issues.length} validation issue(s)`);
   }
@@ -145,9 +166,21 @@ async function main() {
   const resultRows = predictions.map(({ id, result }) => ({ id, result }));
   const byTemplate = [...new Set(predictions.map((item) => item.template))].map((template) => {
     const selected = cases.filter((item) => templateKey(item.id, item.template) === template);
+    const templatePredictions = predictions.filter((item) => item.template === template);
+    const templateVersion = templatePredictions[0]?.templateVersion;
+    if (templateVersion === undefined
+      || templatePredictions.some((item) => item.templateVersion !== templateVersion)) {
+      throw new Error(`Live evaluation has inconsistent template versions for ${template}.`);
+    }
+    const inputTokens = templatePredictions.reduce((total, item) => total + item.inputTokens, 0);
+    const outputTokens = templatePredictions.reduce((total, item) => total + item.outputTokens, 0);
     return {
       template,
+      templateVersion,
       documents: selected.length,
+      inputTokens,
+      outputTokens,
+      estimatedCostUsd: templatePredictions.reduce((total, item) => total + item.estimatedCostUsd, 0),
       ...scoreEvaluation(
         selected.map((item) => ({ id: item.id, document: item.document ?? "", expected: item.expected })),
         resultRows.filter((item) => selected.some((testCase) => testCase.id === item.id)),
@@ -162,6 +195,11 @@ async function main() {
     evaluatedAt: new Date().toISOString(),
     model: provider.model,
     source: "live Claude provider; synthetic golden documents",
+    estimatedPricing: {
+      inputUsdPerMillionTokens: Number(process.env.CLAUDE_INPUT_USD_PER_MILLION ?? "3"),
+      outputUsdPerMillionTokens: Number(process.env.CLAUDE_OUTPUT_USD_PER_MILLION ?? "15"),
+      note: "Estimate based on configured rates; set CLAUDE_INPUT_USD_PER_MILLION and CLAUDE_OUTPUT_USD_PER_MILLION to override.",
+    },
     overall,
     byTemplate,
     predictions,
@@ -171,14 +209,52 @@ async function main() {
   await mkdir(join(process.cwd(), "eval", "results"), { recursive: true });
   await writeFile(outputPath, `${JSON.stringify(report, null, 2)}\n`);
 
+  const baseline = liveBaselineSchema.parse(JSON.parse(
+    await readFile(join(process.cwd(), "eval", "live-baseline.json"), "utf8"),
+  ) as unknown);
+  const baselineComparison = compareLiveBaseline(byTemplate, baseline);
+  const summaryRows = byTemplate.map((item) =>
+    `| ${item.template} | ${item.documents} | ${(item.precision * 100).toFixed(2)}% | ${(item.recall * 100).toFixed(2)}% | ${(item.f1 * 100).toFixed(2)}% | ${item.inputTokens.toLocaleString()} | ${item.outputTokens.toLocaleString()} | $${item.estimatedCostUsd.toFixed(4)} |`,
+  );
+  const summary = [
+    `## Live extraction evaluation (${date})`,
+    "",
+    `Model: \`${provider.model}\``,
+    "",
+    "| Template | Docs | Precision | Recall | F1 | Input tokens | Output tokens | Est. cost (USD) |",
+    "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
+    ...summaryRows,
+    "",
+    `Accepted live baseline: ${baseline.acceptedAt ? `\`${baseline.acceptedAt}\`` : "not yet established"}.`,
+    baselineComparison.unbaselined.length
+      ? `No accepted baseline for: ${baselineComparison.unbaselined.join(", ")}.`
+      : "All evaluated templates have accepted baselines.",
+    baselineComparison.regressions.length
+      ? `Accuracy regression greater than 2 points: ${baselineComparison.regressions.map((item) =>
+        `${item.template} (${(item.accepted * 100).toFixed(2)}% → ${(item.current * 100).toFixed(2)}%)`,
+      ).join(", ")}.`
+      : "No template exceeded the allowed 2-point F1 drop.",
+    "",
+    `Full per-document output: \`${outputPath}\`.`,
+    "",
+  ].join("\n");
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    await appendFile(process.env.GITHUB_STEP_SUMMARY, summary);
+  }
   console.log([
     `Model: ${provider.model}`,
     `Overall ${formatMetric("precision", overall.precision)}, ${formatMetric("recall", overall.recall)}, ${formatMetric("F1", overall.f1)}`,
     ...byTemplate.map((item) =>
-      `${item.template} (${item.documents} docs): ${formatMetric("precision", item.precision)}, ${formatMetric("recall", item.recall)}, ${formatMetric("F1", item.f1)}`,
+      `${item.template} (${item.documents} docs): ${formatMetric("precision", item.precision)}, ${formatMetric("recall", item.recall)}, ${formatMetric("F1", item.f1)}, ${item.inputTokens} input / ${item.outputTokens} output tokens, $${item.estimatedCostUsd.toFixed(4)} estimated`,
     ),
+    baselineComparison.unbaselined.length
+      ? `No accepted live baseline for: ${baselineComparison.unbaselined.join(", ")}.`
+      : "All templates have an accepted live baseline.",
     `Saved live evaluation report: ${outputPath}`,
   ].join("\n"));
+  if (baselineComparison.regressions.length) {
+    throw new Error(`More than 2 F1 points of regression: ${baselineComparison.regressions.map(({ template }) => template).join(", ")}.`);
+  }
 }
 
 void main().catch((error: unknown) => {

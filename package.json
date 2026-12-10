@@ -14,13 +14,13 @@
     "db:seed": "tsx src/db/seed.ts",
     "templates:migrate": "tsx scripts/migrate-template-assets.ts",
     "templates:generate-catalog": "tsx scripts/generate-synthetic-template-catalog.ts",
-    "templates:badges": "tsx scripts/score-template-badges.ts",
     "templates:check": "tsx scripts/validate-templates.ts",
     "templates:write-schema": "tsx scripts/write-template-format-schema.ts",
     "test": "vitest run",
     "test:e2e": "playwright test",
     "eval": "tsx eval/run.ts",
     "eval:live": "tsx eval/live.ts",
+    "eval:accept-live": "tsx eval/accept-live-baseline.ts",
     "worker": "node --conditions=react-server --import=tsx worker/index.ts"
   },
   "dependencies": {

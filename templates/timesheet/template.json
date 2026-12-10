@@ -111,10 +111,5 @@
     "hours_regular": 125.5,
     "hours_overtime": 125.5,
     "hours_total": 125.5
-  },
-  "accuracyBadge": {
-    "status": "verified",
-    "fieldF1": 1,
-    "source": "snapshot"
   }
 }

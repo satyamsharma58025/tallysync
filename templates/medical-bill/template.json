@@ -119,10 +119,5 @@
     "bill_number": "Synthetic bill number 1",
     "currency": "USD",
     "amount_due": 125.5
-  },
-  "accuracyBadge": {
-    "status": "verified",
-    "fieldF1": 1,
-    "source": "snapshot"
   }
 }

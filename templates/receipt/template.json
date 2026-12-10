@@ -175,10 +175,5 @@
     "subtotal": 18,
     "tax": 1.44,
     "total": 19.44
-  },
-  "accuracyBadge": {
-    "status": "verified",
-    "fieldF1": 1,
-    "source": "snapshot"
   }
 }

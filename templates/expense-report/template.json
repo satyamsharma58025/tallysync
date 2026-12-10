@@ -148,10 +148,5 @@
         "amount": 20
       }
     ]
-  },
-  "accuracyBadge": {
-    "status": "verified",
-    "fieldF1": 1,
-    "source": "snapshot"
   }
 }

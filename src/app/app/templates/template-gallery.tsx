@@ -16,11 +16,7 @@ interface SystemTemplate {
   languages: string[];
   schema: Record<string, unknown>;
   sample: unknown;
-  accuracyBadge: {
-    status: "verified" | "beta";
-    fieldF1: number | null;
-    source: "snapshot" | "live";
-  };
+  liveF1: number | null;
 }
 
 interface WorkspaceTemplate {
@@ -235,10 +231,12 @@ export function TemplateGallery({
               <article className="template-card" key={`${template.key}:${template.version}`}>
                 <div className="template-card-heading">
                   <h3>{template.title}</h3>
-                  <span className={`template-badge ${template.accuracyBadge.status}`}>
-                    {template.accuracyBadge.status === "beta"
-                      ? "Beta"
-                      : `${((template.accuracyBadge.fieldF1 ?? 0) * 100).toFixed(0)}% ${template.accuracyBadge.source} F1`}
+                  <span className={`template-badge${template.liveF1 === null || template.liveF1 < 0.9 ? " beta" : " verified"}`}>
+                    {template.liveF1 !== null && template.liveF1 >= 0.9
+                      ? `Verified · ${(template.liveF1 * 100).toFixed(0)}% live F1`
+                      : template.liveF1 === null
+                        ? "Beta · live accuracy not measured"
+                        : `Beta · ${(template.liveF1 * 100).toFixed(0)}% live F1`}
                   </span>
                 </div>
                 <p>{template.description}</p>

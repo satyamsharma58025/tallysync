@@ -127,10 +127,5 @@
     "currency": "USD",
     "opening_balance": 125.5,
     "closing_balance": 125.5
-  },
-  "accuracyBadge": {
-    "status": "verified",
-    "fieldF1": 1,
-    "source": "snapshot"
   }
 }

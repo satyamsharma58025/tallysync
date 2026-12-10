@@ -73,7 +73,6 @@ async function main() {
       mappingPresets: [],
       sampleFile: "sample.json",
       expectedOutput,
-      accuracyBadge: { status: "beta", fieldF1: null, source: "snapshot" },
     });
     await writeFile(join(root, "template.json"), `${JSON.stringify(asset, null, 2)}\n`);
   }

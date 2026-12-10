@@ -120,10 +120,5 @@
       }
     ],
     "total": 200
-  },
-  "accuracyBadge": {
-    "status": "verified",
-    "fieldF1": 1,
-    "source": "snapshot"
   }
 }

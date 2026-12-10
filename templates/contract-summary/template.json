@@ -75,10 +75,5 @@
   "expectedOutput": {
     "title": "Synthetic title 1",
     "parties": "Synthetic parties 1"
-  },
-  "accuracyBadge": {
-    "status": "verified",
-    "fieldF1": 1,
-    "source": "snapshot"
   }
 }
