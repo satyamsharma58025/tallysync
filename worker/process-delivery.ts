@@ -9,6 +9,7 @@ import {
 } from "../src/db/schema";
 import { withTenant } from "../src/db";
 import { connectorRegistry } from "../src/connectors";
+import { ConnectorError, getConnectorErrorCode } from "../src/connectors/errors";
 import { decryptConnectionSecrets } from "../src/connectors/tenant-key-store";
 import { redactSensitiveValues } from "../src/connectors/secrets";
 import { withConnectionDeliveryLimit } from "../src/queue/delivery-limits";
@@ -18,10 +19,9 @@ import type { DeliveryJobData } from "../src/queue/delivery";
 const CIRCUIT_FAILURE_THRESHOLD = 5;
 const CIRCUIT_COOLDOWN_MS = 60_000;
 
-export class DeliveryCircuitOpenError extends Error {
+export class DeliveryCircuitOpenError extends ConnectorError {
   constructor(readonly retryAt: Date) {
-    super(`Connector circuit is open until ${retryAt.toISOString()}.`);
-    this.name = "DeliveryCircuitOpenError";
+    super("CIRCUIT_OPEN", `Connector circuit is open until ${retryAt.toISOString()}.`, true);
   }
 }
 
@@ -49,7 +49,7 @@ async function persistAttemptFailure(
     ? null
     : new Date(Date.now() + jitteredExponentialDelay(retryAtAttempt));
   const isCircuitOpen = error instanceof DeliveryCircuitOpenError;
-  const code = error instanceof Error ? error.name.slice(0, 120) : "Error";
+  const code = getConnectorErrorCode(error);
   const message = redactMessage(
     error instanceof Error ? error.message : "Connector delivery failed.",
     secrets,
@@ -199,11 +199,18 @@ export async function processDelivery(
     const isDelivered = result.status === "delivered";
     const terminalFailure = !isDelivered && !result.retryable;
     if (!isDelivered && !terminalFailure) {
-      throw new Error("Connector reported a retryable delivery failure.");
+      throw new ConnectorError(
+        "SERVICE_UNAVAILABLE",
+        "Connector reported a retryable delivery failure.",
+        true,
+      );
     }
     if (terminalFailure) {
-      const error = new Error("Connector rejected the delivery and will not retry.");
-      error.name = "NonRetryableDelivery";
+      const error = new ConnectorError(
+        "DESTINATION_REJECTED",
+        "Connector rejected the delivery and will not retry.",
+        false,
+      );
       await persistAttemptFailure(job, error, Object.values(secrets), delivery.connectionId, true);
       return { status: "dead", duplicate: false };
     }
@@ -243,12 +250,17 @@ export async function processDelivery(
     });
     return { status, duplicate: false };
   } catch (error) {
-    const safeError = new Error(redactMessage(
+    const safeError = new ConnectorError(
+      getConnectorErrorCode(error),
+      redactMessage(
       error instanceof Error ? error.message : "Connector delivery failed.",
       Object.values(secrets),
-    ));
-    safeError.name = error instanceof Error ? error.name : "DeliveryError";
-    await persistAttemptFailure(job, safeError, [], delivery.connectionId);
+      ),
+      !(error instanceof ConnectorError) || error.retryable,
+    );
+    const terminal = error instanceof ConnectorError && !error.retryable;
+    await persistAttemptFailure(job, safeError, [], delivery.connectionId, terminal);
+    if (terminal) return { status: "dead", duplicate: false };
     throw safeError;
   }
 }

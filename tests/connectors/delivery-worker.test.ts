@@ -277,6 +277,6 @@ describe.skipIf(!integration)("connector delivery processing", () => {
       tx.select().from(deliveries).where(eq(deliveries.id, failedDeliveryId)),
     );
     expect(deadDelivery?.status).toBe("dead");
-    expect(deadDelivery?.errorCode).toBe("NonRetryableDelivery");
+    expect(deadDelivery?.errorCode).toBe("DESTINATION_REJECTED");
   });
 });

@@ -21,6 +21,8 @@
 - Connector credentials use a random per-tenant data key wrapped with AES-256-GCM under `SECRET_MASTER_KEY`; the key-encryption provider is replaceable for a KMS-backed implementation. Owners/admins can rotate a tenant key through the authenticated rotation endpoint, which re-encrypts connection credentials and records an audit event. Secret-bearing objects have shared masking and snapshot/log redaction helpers.
 - Connector deliveries use an idempotency key derived from tenant, run, connection and mapping version; the database uniqueness constraint and BullMQ job identity prevent duplicate enqueues. The worker applies jittered exponential retries, a Redis-backed per-connection rate/concurrency limiter, and opens a circuit after five consecutive failures. Exhausted and explicitly non-retryable deliveries are persisted as dead and copied to the dead-letter queue.
 - Approving a reviewed extraction now enqueues every active mapping for its template version. Reviewers can manually enqueue a delivery or bulk-enqueue approved runs; re-delivery across approved runs for a mapping version is owner/admin-only and requires an explicit confirmation field.
+- Connector failures now use stable error codes with neutral titles, causes, fixes, and action types (reconnect, edit mapping/connection, retry). Unknown errors intentionally receive generic guidance rather than exposing connector response text.
+- The tenant-scoped delivery status endpoint returns this safe error presentation and action type without returning raw connector error details; delivery-page action handlers will consume it in the Stage 4 UI block.
 
 ## Dependency audit
 
