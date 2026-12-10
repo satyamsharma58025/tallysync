@@ -60,5 +60,6 @@ describe("connector registry", () => {
     expect((await connectorRegistry.get("webhook")).id).toBe("webhook");
     expect((await connectorRegistry.get("rest")).id).toBe("rest");
     expect((await connectorRegistry.get("email")).id).toBe("email");
+    expect((await connectorRegistry.get("google-sheets")).id).toBe("google-sheets");
   });
 });

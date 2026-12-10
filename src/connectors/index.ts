@@ -17,4 +17,8 @@ export const connectorRegistry = new ConnectorRegistry([
     id: "email",
     load: async () => (await import("./email/index")).emailConnector,
   },
+  {
+    id: "google-sheets",
+    load: async () => (await import("./google-sheets/index")).googleSheetsConnector,
+  },
 ]);
