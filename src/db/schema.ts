@@ -5,6 +5,8 @@ import {
   index,
   jsonb,
   numeric,
+  check,
+  foreignKey,
   pgPolicy,
   pgTable,
   primaryKey,
@@ -169,6 +171,7 @@ export const extractionRuns = pgTable("extraction_runs", {
 }, (table) => [
   uniqueIndex("extraction_runs_tenant_document_template_version_idx")
     .on(table.tenantId, table.documentId, table.templateId, table.templateVersion),
+  uniqueIndex("extraction_runs_tenant_id_id_idx").on(table.tenantId, table.id),
   index("extraction_runs_tenant_document_created_idx").on(table.tenantId, table.documentId, table.createdAt),
   pgPolicy("extraction_runs_tenant_isolation", {
     to: "docflow_app",
@@ -229,6 +232,137 @@ export const auditEvents = pgTable("audit_events", {
 }, (table) => [
   index("audit_events_tenant_created_idx").on(table.tenantId, table.createdAt),
   pgPolicy("audit_events_tenant_isolation", {
+    to: "docflow_app",
+    for: "all",
+    using: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,
+    withCheck: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,
+  }),
+]).enableRLS();
+
+export const connections = pgTable("connections", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  connectorId: varchar("connector_id", { length: 120 }).notNull(),
+  name: varchar("name", { length: 160 }).notNull(),
+  config: jsonb("config").notNull().default({}),
+  encryptedSecrets: jsonb("encrypted_secrets").notNull().default({}),
+  status: varchar("status", { length: 24 }).notNull().default("active"),
+  lastTestedAt: timestamp("last_tested_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex("connections_tenant_id_id_idx").on(table.tenantId, table.id),
+  index("connections_tenant_status_idx").on(table.tenantId, table.status),
+  pgPolicy("connections_tenant_isolation", {
+    to: "docflow_app",
+    for: "all",
+    using: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,
+    withCheck: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,
+  }),
+]).enableRLS();
+
+export const mappings = pgTable("mappings", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  templateId: uuid("template_id").notNull().references(() => templates.id, { onDelete: "restrict" }),
+  templateVersion: integer("template_version").notNull(),
+  connectionId: uuid("connection_id").notNull().references(() => connections.id, { onDelete: "cascade" }),
+  version: integer("version").notNull(),
+  rules: jsonb("rules").notNull().default([]),
+  status: varchar("status", { length: 24 }).notNull().default("draft"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex("mappings_tenant_template_connection_version_idx").on(
+    table.tenantId,
+    table.templateId,
+    table.templateVersion,
+    table.connectionId,
+    table.version,
+  ),
+  uniqueIndex("mappings_tenant_id_id_idx").on(table.tenantId, table.id),
+  index("mappings_tenant_connection_status_idx").on(table.tenantId, table.connectionId, table.status),
+  foreignKey({
+    name: "mappings_tenant_connection_fk",
+    columns: [table.tenantId, table.connectionId],
+    foreignColumns: [connections.tenantId, connections.id],
+  }).onDelete("cascade"),
+  pgPolicy("mappings_tenant_isolation", {
+    to: "docflow_app",
+    for: "all",
+    using: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,
+    withCheck: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,
+  }),
+]).enableRLS();
+
+export const deliveries = pgTable("deliveries", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  runId: uuid("run_id").notNull(),
+  connectionId: uuid("connection_id").notNull(),
+  mappingId: uuid("mapping_id").notNull(),
+  mappingVersion: integer("mapping_version").notNull(),
+  idempotencyKey: varchar("idempotency_key", { length: 255 }).notNull(),
+  status: varchar("status", { length: 24 }).$type<"queued" | "sending" | "delivered" | "failed" | "dead">().notNull().default("queued"),
+  attempts: integer("attempts").notNull().default(0),
+  requestSnapshot: jsonb("request_snapshot"),
+  responseSnapshot: jsonb("response_snapshot"),
+  errorCode: varchar("error_code", { length: 120 }),
+  errorMessage: text("error_message"),
+  nextRetryAt: timestamp("next_retry_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex("deliveries_tenant_id_id_idx").on(table.tenantId, table.id),
+  uniqueIndex("deliveries_tenant_idempotency_idx").on(table.tenantId, table.idempotencyKey),
+  uniqueIndex("deliveries_tenant_run_connection_mapping_version_idx").on(
+    table.tenantId,
+    table.runId,
+    table.connectionId,
+    table.mappingVersion,
+  ),
+  index("deliveries_tenant_status_retry_idx").on(table.tenantId, table.status, table.nextRetryAt),
+  foreignKey({
+    name: "deliveries_tenant_run_fk",
+    columns: [table.tenantId, table.runId],
+    foreignColumns: [extractionRuns.tenantId, extractionRuns.id],
+  }).onDelete("cascade"),
+  foreignKey({
+    name: "deliveries_tenant_connection_fk",
+    columns: [table.tenantId, table.connectionId],
+    foreignColumns: [connections.tenantId, connections.id],
+  }).onDelete("cascade"),
+  foreignKey({
+    name: "deliveries_tenant_mapping_fk",
+    columns: [table.tenantId, table.mappingId],
+    foreignColumns: [mappings.tenantId, mappings.id],
+  }).onDelete("restrict"),
+  check("deliveries_status_check", sql`${table.status} in ('queued', 'sending', 'delivered', 'failed', 'dead')`),
+  pgPolicy("deliveries_tenant_isolation", {
+    to: "docflow_app",
+    for: "all",
+    using: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,
+    withCheck: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,
+  }),
+]).enableRLS();
+
+export const deliveryEvents = pgTable("delivery_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  deliveryId: uuid("delivery_id").notNull(),
+  attempt: integer("attempt").notNull(),
+  status: varchar("status", { length: 24 }).notNull(),
+  requestSnapshot: jsonb("request_snapshot"),
+  responseSnapshot: jsonb("response_snapshot"),
+  errorCode: varchar("error_code", { length: 120 }),
+  errorMessage: text("error_message"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  index("delivery_events_tenant_delivery_created_idx").on(table.tenantId, table.deliveryId, table.createdAt),
+  foreignKey({
+    name: "delivery_events_tenant_delivery_fk",
+    columns: [table.tenantId, table.deliveryId],
+    foreignColumns: [deliveries.tenantId, deliveries.id],
+  }).onDelete("cascade"),
+  pgPolicy("delivery_events_tenant_isolation", {
     to: "docflow_app",
     for: "all",
     using: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,

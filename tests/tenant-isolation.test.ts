@@ -6,10 +6,14 @@ import { and, eq } from "drizzle-orm";
 import { getDatabase, withTenant } from "../src/db";
 import {
   auditEvents,
+  connections,
+  deliveries,
+  deliveryEvents,
   documents,
   extractedFields,
   extractionRuns,
   memberships,
+  mappings,
   reviews,
   templates,
 } from "../src/db/schema";
@@ -34,6 +38,14 @@ const reviewA = randomUUID();
 const reviewB = randomUUID();
 const auditA = randomUUID();
 const auditB = randomUUID();
+const connectionA = randomUUID();
+const connectionB = randomUUID();
+const mappingA = randomUUID();
+const mappingB = randomUUID();
+const deliveryA = randomUUID();
+const deliveryB = randomUUID();
+const deliveryEventA = randomUUID();
+const deliveryEventB = randomUUID();
 const uniqueSuffix = randomUUID();
 const db = integration ? getDatabase() : undefined;
 
@@ -93,6 +105,37 @@ describe.skipIf(!integration)("PostgreSQL tenant row security", () => {
         entityType: "extraction_run",
         entityId: runA,
       });
+      await tx.insert(connections).values({
+        id: connectionA,
+        tenantId: tenantA,
+        connectorId: "test",
+        name: "Tenant A connector",
+      });
+      await tx.insert(mappings).values({
+        id: mappingA,
+        tenantId: tenantA,
+        templateId: templateA,
+        templateVersion: 1,
+        connectionId: connectionA,
+        version: 1,
+        rules: [],
+      });
+      await tx.insert(deliveries).values({
+        id: deliveryA,
+        tenantId: tenantA,
+        runId: runA,
+        connectionId: connectionA,
+        mappingId: mappingA,
+        mappingVersion: 1,
+        idempotencyKey: `tenant-a-${uniqueSuffix}`,
+      });
+      await tx.insert(deliveryEvents).values({
+        id: deliveryEventA,
+        tenantId: tenantA,
+        deliveryId: deliveryA,
+        attempt: 1,
+        status: "queued",
+      });
     });
 
     await withTenant(tenantB, async (tx) => {
@@ -134,6 +177,37 @@ describe.skipIf(!integration)("PostgreSQL tenant row security", () => {
         action: "test",
         entityType: "extraction_run",
         entityId: runB,
+      });
+      await tx.insert(connections).values({
+        id: connectionB,
+        tenantId: tenantB,
+        connectorId: "test",
+        name: "Tenant B connector",
+      });
+      await tx.insert(mappings).values({
+        id: mappingB,
+        tenantId: tenantB,
+        templateId: templateB,
+        templateVersion: 1,
+        connectionId: connectionB,
+        version: 1,
+        rules: [],
+      });
+      await tx.insert(deliveries).values({
+        id: deliveryB,
+        tenantId: tenantB,
+        runId: runB,
+        connectionId: connectionB,
+        mappingId: mappingB,
+        mappingVersion: 1,
+        idempotencyKey: `tenant-b-${uniqueSuffix}`,
+      });
+      await tx.insert(deliveryEvents).values({
+        id: deliveryEventB,
+        tenantId: tenantB,
+        deliveryId: deliveryB,
+        attempt: 1,
+        status: "queued",
       });
     });
   });
@@ -189,6 +263,10 @@ describe.skipIf(!integration)("PostgreSQL tenant row security", () => {
       expect(await tx.select().from(extractedFields).where(eq(extractedFields.id, fieldB))).toHaveLength(0);
       expect(await tx.select().from(reviews).where(eq(reviews.id, reviewB))).toHaveLength(0);
       expect(await tx.select().from(auditEvents).where(eq(auditEvents.id, auditB))).toHaveLength(0);
+      expect(await tx.select().from(connections).where(eq(connections.id, connectionB))).toHaveLength(0);
+      expect(await tx.select().from(mappings).where(eq(mappings.id, mappingB))).toHaveLength(0);
+      expect(await tx.select().from(deliveries).where(eq(deliveries.id, deliveryB))).toHaveLength(0);
+      expect(await tx.select().from(deliveryEvents).where(eq(deliveryEvents.id, deliveryEventB))).toHaveLength(0);
 
       const joined = await tx.select({
         fieldId: extractedFields.id,
@@ -201,10 +279,25 @@ describe.skipIf(!integration)("PostgreSQL tenant row security", () => {
         .where(eq(extractedFields.id, fieldB));
       expect(joined).toHaveLength(0);
 
+      const deliveryJoin = await tx.select({
+        eventId: deliveryEvents.id,
+        deliveryId: deliveries.id,
+        connectionId: connections.id,
+      }).from(deliveryEvents)
+        .innerJoin(deliveries, eq(deliveryEvents.deliveryId, deliveries.id))
+        .innerJoin(connections, eq(deliveries.connectionId, connections.id))
+        .where(eq(deliveryEvents.id, deliveryEventB));
+      expect(deliveryJoin).toHaveLength(0);
+
       expect(await tx.update(extractionRuns).set({ status: "tampered" })
         .where(eq(extractionRuns.id, runB)).returning()).toHaveLength(0);
       expect(await tx.delete(extractedFields).where(eq(extractedFields.id, fieldB)).returning())
         .toHaveLength(0);
+      expect(await tx.update(connections).set({ name: "tampered" })
+        .where(eq(connections.id, connectionB)).returning()).toHaveLength(0);
+      expect(await tx.delete(mappings).where(eq(mappings.id, mappingB)).returning()).toHaveLength(0);
+      expect(await tx.update(deliveries).set({ status: "dead" })
+        .where(eq(deliveries.id, deliveryB)).returning()).toHaveLength(0);
     });
 
     await expect(withTenant(tenantA, (tx) =>
@@ -213,11 +306,41 @@ describe.skipIf(!integration)("PostgreSQL tenant row security", () => {
     await expect(withTenant(tenantA, (tx) =>
       tx.delete(auditEvents).where(eq(auditEvents.id, auditB)),
     )).rejects.toThrow();
+    await expect(withTenant(tenantA, (tx) =>
+      tx.update(deliveryEvents).set({ status: "tampered" }).where(eq(deliveryEvents.id, deliveryEventB)),
+    )).rejects.toThrow();
+    await expect(withTenant(tenantA, (tx) =>
+      tx.delete(deliveryEvents).where(eq(deliveryEvents.id, deliveryEventB)),
+    )).rejects.toThrow();
+    await expect(withTenant(tenantA, (tx) =>
+      tx.insert(deliveries).values({
+        tenantId: tenantA,
+        runId: runA,
+        connectionId: connectionA,
+        mappingId: mappingB,
+        mappingVersion: 1,
+        idempotencyKey: `cross-tenant-${uniqueSuffix}`,
+      }),
+    )).rejects.toThrow();
 
     const bStillExists = await withTenant(tenantB, (tx) =>
-      tx.select().from(extractedFields).where(eq(extractedFields.id, fieldB)),
+      tx.select({
+        field: extractedFields.id,
+        connection: connections.id,
+        mapping: mappings.id,
+        delivery: deliveries.id,
+        event: deliveryEvents.id,
+      })
+        .from(extractedFields)
+        .innerJoin(connections, eq(connections.tenantId, extractedFields.tenantId))
+        .innerJoin(mappings, eq(mappings.connectionId, connections.id))
+        .innerJoin(deliveries, eq(deliveries.mappingId, mappings.id))
+        .innerJoin(deliveryEvents, eq(deliveryEvents.deliveryId, deliveries.id))
+        .where(eq(extractedFields.id, fieldB)),
     );
     expect(bStillExists).toHaveLength(1);
-    expect(bStillExists[0]?.value).toBe(20);
+    expect(await withTenant(tenantB, (tx) =>
+      tx.select().from(extractedFields).where(eq(extractedFields.id, fieldB)),
+    )).toMatchObject([{ value: 20 }]);
   });
 });
