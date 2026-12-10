@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { expect, it } from "vitest";
+import { integrationSuite } from "../integration-suite";
 import { closeRedisConnection, getRedisConnection } from "../../src/queue/connection";
 import { withConnectionDeliveryLimit } from "../../src/queue/delivery-limits";
 
-describe.skipIf(!process.env.REDIS_URL)("per-connection delivery limits", () => {
+integrationSuite("per-connection delivery limits", Boolean(process.env.REDIS_URL), () => {
   it("enforces distributed connection concurrency while releasing slots", async () => {
     const tenantId = randomUUID();
     const connectionId = randomUUID();

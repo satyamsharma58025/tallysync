@@ -49,6 +49,7 @@ jobs:
       S3_ACCESS_KEY: minioadmin
       S3_SECRET_KEY: local-minio-change-me
       SECRET_MASTER_KEY: ci-only-key-for-connector-encryption-tests
+      REQUIRE_INTEGRATION_TESTS: "true"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

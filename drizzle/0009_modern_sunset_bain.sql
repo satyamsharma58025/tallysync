@@ -17,13 +17,13 @@ CREATE TABLE "lookup_tables" (
 );
 --> statement-breakpoint
 ALTER TABLE "lookup_tables" ENABLE ROW LEVEL SECURITY;--> statement-breakpoint
+CREATE UNIQUE INDEX "lookup_tables_tenant_id_id_idx" ON "lookup_tables" USING btree ("tenant_id","id");--> statement-breakpoint
+CREATE UNIQUE INDEX "lookup_tables_tenant_name_idx" ON "lookup_tables" USING btree ("tenant_id","name");--> statement-breakpoint
+CREATE UNIQUE INDEX "lookup_entries_tenant_table_key_idx" ON "lookup_entries" USING btree ("tenant_id","lookup_table_id","key");--> statement-breakpoint
+CREATE INDEX "lookup_entries_tenant_table_idx" ON "lookup_entries" USING btree ("tenant_id","lookup_table_id");--> statement-breakpoint
 ALTER TABLE "lookup_entries" ADD CONSTRAINT "lookup_entries_tenant_id_tenants_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenants"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "lookup_entries" ADD CONSTRAINT "lookup_entries_tenant_table_fk" FOREIGN KEY ("tenant_id","lookup_table_id") REFERENCES "public"."lookup_tables"("tenant_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "lookup_tables" ADD CONSTRAINT "lookup_tables_tenant_id_tenants_id_fk" FOREIGN KEY ("tenant_id") REFERENCES "public"."tenants"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
-CREATE UNIQUE INDEX "lookup_entries_tenant_table_key_idx" ON "lookup_entries" USING btree ("tenant_id","lookup_table_id","key");--> statement-breakpoint
-CREATE INDEX "lookup_entries_tenant_table_idx" ON "lookup_entries" USING btree ("tenant_id","lookup_table_id");--> statement-breakpoint
-CREATE UNIQUE INDEX "lookup_tables_tenant_id_id_idx" ON "lookup_tables" USING btree ("tenant_id","id");--> statement-breakpoint
-CREATE UNIQUE INDEX "lookup_tables_tenant_name_idx" ON "lookup_tables" USING btree ("tenant_id","name");--> statement-breakpoint
 ALTER TABLE "lookup_entries" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 ALTER TABLE "lookup_tables" FORCE ROW LEVEL SECURITY;--> statement-breakpoint
 GRANT SELECT, INSERT, UPDATE, DELETE ON "lookup_tables", "lookup_entries" TO docflow_app;--> statement-breakpoint

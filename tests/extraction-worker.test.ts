@@ -2,7 +2,8 @@ import "dotenv/config";
 import { createHash, randomUUID } from "node:crypto";
 import postgres from "postgres";
 import { DeleteObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { afterAll, expect, it, vi } from "vitest";
+import { integrationSuite } from "./integration-suite";
 import { eq } from "drizzle-orm";
 import { getDatabase, withTenant } from "../src/db";
 import { documents, extractedFields, extractionRuns, tenants, templates } from "../src/db/schema";
@@ -58,7 +59,7 @@ const result: ProviderResult = {
   usage: { inputTokens: 10, outputTokens: 5 },
 };
 
-describe.skipIf(!configured)("extraction worker processing", () => {
+integrationSuite("extraction worker processing", configured, () => {
   afterAll(async () => {
     if (!owner) return;
     const cacheKey = extractionCacheKey(tenantId, fileHash, template);

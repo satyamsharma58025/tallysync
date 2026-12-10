@@ -1,10 +1,11 @@
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import postgres from "postgres";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { getDatabase, withTenant } from "../src/db";
 import { activateMappingVersion, saveMappingVersion } from "../src/connectors/mapping-store";
+import { integrationSuite } from "./integration-suite";
 import {
   auditEvents,
   connections,
@@ -57,7 +58,7 @@ const lookupEntryB = randomUUID();
 const uniqueSuffix = randomUUID();
 const db = integration ? getDatabase() : undefined;
 
-describe.skipIf(!integration)("PostgreSQL tenant row security", () => {
+integrationSuite("PostgreSQL tenant row security", integration, () => {
   beforeAll(async () => {
     if (!owner) throw new Error("Admin database client was not configured");
     await owner`insert into tenants (id, name, slug) values

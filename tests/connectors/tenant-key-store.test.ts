@@ -1,7 +1,8 @@
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import postgres from "postgres";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { integrationSuite } from "../integration-suite";
 import { withTenant } from "../../src/db";
 import { auditEvents, connections } from "../../src/db/schema";
 import {
@@ -20,7 +21,7 @@ const owner = integration ? postgres(adminUrl!, { max: 1 }) : undefined;
 const tenantId = randomUUID();
 const connectionId = randomUUID();
 
-describe.skipIf(!integration)("tenant connector data-key rotation", () => {
+integrationSuite("tenant connector data-key rotation", integration, () => {
   beforeAll(async () => {
     if (!owner) throw new Error("Admin database client was not configured.");
     await owner`insert into tenants (id, name, slug)

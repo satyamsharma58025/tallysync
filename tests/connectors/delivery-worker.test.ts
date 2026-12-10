@@ -2,7 +2,8 @@ import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import postgres from "postgres";
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
+import { integrationSuite } from "../integration-suite";
 import { z } from "zod";
 import { ConnectorRegistry } from "../../src/connectors/registry";
 import { encryptConnectionSecrets } from "../../src/connectors/tenant-key-store";
@@ -82,7 +83,7 @@ const connector: Connector<{ endpoint: string; token: string }> = {
 
 const registry = new ConnectorRegistry([{ id: "mock", load: async () => connector }]);
 
-describe.skipIf(!integration)("connector delivery processing", () => {
+integrationSuite("connector delivery processing", integration, () => {
   beforeAll(async () => {
     if (!owner) throw new Error("Admin database client was not configured.");
     await owner`insert into tenants (id, name, slug)
