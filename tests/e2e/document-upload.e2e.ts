@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import postgres from "postgres";
+import { PDFDocument } from "pdf-lib";
 import { getConnectionHealthQueue, closeConnectionHealthQueue } from "../../src/queue/connection-health";
 import { closeRedisConnection } from "../../src/queue/connection";
 
@@ -124,6 +125,37 @@ test("signs in, uploads a document and detects a duplicate", async ({ page, requ
   await expect(page.locator(".document-status")).toHaveText("uploaded");
 
   if (!process.env.DATABASE_ADMIN_URL) throw new Error("Admin database connection is unavailable.");
+  const splitPdf = await PDFDocument.create();
+  for (const pageNumber of [1, 2, 3, 4]) {
+    splitPdf.addPage().drawText(`Synthetic document page ${pageNumber}`);
+  }
+  const splitFileName = "split-bundle.pdf";
+  await fileInput.setInputFiles({
+    name: splitFileName,
+    mimeType: "application/pdf",
+    buffer: Buffer.from(await splitPdf.save()),
+  });
+  await expect(page.getByRole("link", { name: `Download ${splitFileName}` })).toBeVisible();
+  const documentListResponse = await page.context().request.get(
+    new URL("/api/documents", authenticatedOrigin).toString(),
+  );
+  const documentList = await documentListResponse.json() as { documents: Array<Record<string, unknown>> };
+  expect(documentList.documents.find((document) => document.name === splitFileName)).toMatchObject({
+    contentType: "application/pdf",
+    parentDocumentId: null,
+    hasChildren: false,
+  });
+  const splitParentRow = page.locator(".document-list li").filter({ hasText: splitFileName });
+  await splitParentRow.getByRole("button", { name: "Split PDF" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByText("Synthetic document page 1")).toBeVisible();
+  await page.getByLabel("Page ranges").fill("1-2, 3-4");
+  await page.getByRole("button", { name: "Create child documents" }).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByRole("link", {
+    name: `Download ${splitFileName} (pages 1-2)`,
+  })).toBeVisible();
+
   const runId = randomUUID();
   const templateId = randomUUID();
   let connectionId = "";
@@ -137,8 +169,16 @@ test("signs in, uploads a document and detects a duplicate", async ({ page, requ
       where tenant_id = ${user.default_tenant_id} and name = ${file.name}
       order by created_at desc limit 1`;
     if (!uploaded?.id) throw new Error("Uploaded document was not found in the database.");
+    const [splitParent] = await admin`select id from documents
+      where tenant_id = ${user.default_tenant_id} and name = ${splitFileName}`;
+    if (!splitParent?.id) throw new Error("Split parent PDF was not found in the database.");
+    const splitChildren = await admin`select parent_document_id, page_start, page_end, metadata
+      from documents where parent_document_id = ${splitParent.id} order by page_start`;
+    expect(splitChildren).toHaveLength(2);
+    expect(splitChildren.map((child) => [child.page_start, child.page_end])).toEqual([[1, 2], [3, 4]]);
     await admin`update documents set status = 'failed' where id = ${uploaded.id}`;
-    await expect(page.locator(".document-status")).toHaveText("failed", { timeout: 10_000 });
+    const smokeDocumentRow = page.locator(".document-list li").filter({ hasText: file.name });
+    await expect(smokeDocumentRow.locator(".document-status")).toHaveText("failed", { timeout: 10_000 });
     await page.getByRole("combobox", { name: "Status" }).selectOption("failed");
     await expect(page.locator(".document-list li")).toHaveCount(1);
 
@@ -175,13 +215,13 @@ test("signs in, uploads a document and detects a duplicate", async ({ page, requ
     );
     expect(firstPage.status()).toBe(200);
     expect(await firstPage.json()).toMatchObject({
-      pagination: { page: 1, pageSize: 1, total: 3, totalPages: 3 },
+      pagination: { page: 1, pageSize: 1, total: 6, totalPages: 6 },
     });
     const outOfRangePage = await page.context().request.get(
       new URL("/api/documents?page=99&pageSize=1", authenticatedOrigin).toString(),
     );
     expect(await outOfRangePage.json()).toMatchObject({
-      pagination: { page: 3, totalPages: 3 },
+      pagination: { page: 6, totalPages: 6 },
     });
     const templateFiltered = await page.context().request.get(
       new URL(`/api/documents?templateId=${templateId}`, authenticatedOrigin).toString(),
@@ -194,7 +234,7 @@ test("signs in, uploads a document and detects a duplicate", async ({ page, requ
       new URL(`/api/documents?from=${date}&to=${date}`, authenticatedOrigin).toString(),
     );
     expect(await dateFiltered.json()).toMatchObject({
-      pagination: { total: 1 },
+      pagination: { total: 4 },
     });
     const invalidDateRange = await page.context().request.get(
       new URL("/api/documents?from=2026-02-01&to=2026-01-01", authenticatedOrigin).toString(),

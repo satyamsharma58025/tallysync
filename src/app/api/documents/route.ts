@@ -78,6 +78,15 @@ export async function GET(request: Request) {
         id: documents.id,
         name: documents.name,
         status: documents.status,
+        contentType: sql<string | null>`${documents.metadata}->>'contentType'`,
+        parentDocumentId: documents.parentDocumentId,
+        pageStart: documents.pageStart,
+        pageEnd: documents.pageEnd,
+        hasChildren: sql<boolean>`exists (
+          select 1 from documents child
+          where child.tenant_id = ${actor.tenantId}
+            and child.parent_document_id = ${documents.id}
+        )`,
         createdAt: documents.createdAt,
         classificationSuggestions: sql<unknown>`coalesce(${documents.metadata}->'classificationSuggestions', '[]'::jsonb)`,
         approvedRunId: sql<string | null>`(

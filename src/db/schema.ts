@@ -108,6 +108,9 @@ export const invitations = pgTable("invitations", {
 export const documents = pgTable("documents", {
   id: uuid("id").primaryKey().defaultRandom(),
   tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  parentDocumentId: uuid("parent_document_id"),
+  pageStart: integer("page_start"),
+  pageEnd: integer("page_end"),
   name: text("name").notNull(),
   status: varchar("status", { length: 32 }).notNull(),
   storageKey: text("storage_key").notNull(),
@@ -116,7 +119,19 @@ export const documents = pgTable("documents", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
   uniqueIndex("documents_tenant_hash_idx").on(table.tenantId, table.sha256),
+  uniqueIndex("documents_tenant_id_id_idx").on(table.tenantId, table.id),
   index("documents_tenant_created_idx").on(table.tenantId, table.createdAt),
+  index("documents_tenant_parent_idx").on(table.tenantId, table.parentDocumentId),
+  foreignKey({
+    name: "documents_parent_tenant_fk",
+    columns: [table.tenantId, table.parentDocumentId],
+    foreignColumns: [table.tenantId, table.id],
+  }).onDelete("cascade"),
+  check("documents_split_range_check", sql`
+    (parent_document_id is null and page_start is null and page_end is null)
+    or (parent_document_id is not null and page_start is not null and page_end is not null
+      and page_start >= 1 and page_end >= page_start)
+  `),
   pgPolicy("documents_tenant_isolation", {
     to: "docflow_app",
     for: "all",

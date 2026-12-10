@@ -32,6 +32,8 @@ const tenantA = randomUUID();
 const tenantB = randomUUID();
 const docA = randomUUID();
 const docB = randomUUID();
+const childDocA = randomUUID();
+const childDocB = randomUUID();
 const userA = randomUUID();
 const userB = randomUUID();
 const templateA = randomUUID();
@@ -79,6 +81,10 @@ integrationSuite("PostgreSQL tenant row security", integration, () => {
     await owner`insert into documents (id, tenant_id, name, status, storage_key, sha256) values
       (${docA}, ${tenantA}, ${`a-${uniqueSuffix}`}, 'uploaded', ${`a/${docA}`}, ${"a".repeat(64)}),
       (${docB}, ${tenantB}, ${`b-${uniqueSuffix}`}, 'uploaded', ${`b/${docB}`}, ${"b".repeat(64)})`;
+    await owner`insert into documents
+      (id, tenant_id, parent_document_id, page_start, page_end, name, status, storage_key, sha256) values
+      (${childDocA}, ${tenantA}, ${docA}, 1, 2, 'a-child', 'uploaded', ${`a/${childDocA}`}, ${"c".repeat(64)}),
+      (${childDocB}, ${tenantB}, ${docB}, 1, 2, 'b-child', 'uploaded', ${`b/${childDocB}`}, ${"d".repeat(64)})`;
 
     await withTenant(tenantA, async (tx) => {
       await tx.insert(templates).values({
@@ -282,6 +288,7 @@ integrationSuite("PostgreSQL tenant row security", integration, () => {
   it("hides another tenant's rows and prevents update/delete", async () => {
     await withTenant(tenantA, async (tx) => {
       expect(await tx.select().from(documents).where(eq(documents.id, docB))).toHaveLength(0);
+      expect(await tx.select().from(documents).where(eq(documents.id, childDocB))).toHaveLength(0);
       expect(await tx.select().from(memberships).where(eq(memberships.userId, userB))).toHaveLength(0);
       expect(await tx.select().from(tenantDataKeys).where(eq(tenantDataKeys.tenantId, tenantB))).toHaveLength(0);
       expect(await tx.select().from(lookupTables).where(eq(lookupTables.id, lookupTableB))).toHaveLength(0);
@@ -295,6 +302,13 @@ integrationSuite("PostgreSQL tenant row security", integration, () => {
 
       expect(updated).toHaveLength(0);
       expect(deleted).toHaveLength(0);
+
+      const childJoin = await tx.select({
+        childId: documents.id,
+        parentId: documents.parentDocumentId,
+      }).from(documents)
+        .where(eq(documents.id, childDocB));
+      expect(childJoin).toHaveLength(0);
     });
 
     const bStillExists = await withTenant(tenantB, (tx) =>
@@ -302,6 +316,9 @@ integrationSuite("PostgreSQL tenant row security", integration, () => {
     );
     expect(bStillExists).toHaveLength(1);
     expect(bStillExists[0]?.name).toBe(`b-${uniqueSuffix}`);
+    expect(await withTenant(tenantB, (tx) =>
+      tx.select().from(documents).where(eq(documents.id, childDocB)),
+    )).toMatchObject([{ parentDocumentId: docB, pageStart: 1, pageEnd: 2 }]);
   });
 
   it("applies tenant filters independently to both sides of joins", async () => {
@@ -429,6 +446,18 @@ integrationSuite("PostgreSQL tenant row security", integration, () => {
         sourceHash: "c".repeat(64),
         sourceText: "cross-tenant",
         expectedOutput: {},
+      }),
+    )).rejects.toThrow();
+    await expect(withTenant(tenantA, (tx) =>
+      tx.insert(documents).values({
+        tenantId: tenantA,
+        parentDocumentId: docB,
+        pageStart: 1,
+        pageEnd: 1,
+        name: "cross-tenant-child",
+        status: "uploaded",
+        storageKey: `${tenantA}/cross-tenant-child`,
+        sha256: "e".repeat(64),
       }),
     )).rejects.toThrow();
 

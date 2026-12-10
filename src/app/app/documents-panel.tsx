@@ -9,6 +9,11 @@ type DocumentRow = {
   id: string;
   name: string;
   status: string;
+  contentType: string | null;
+  parentDocumentId: string | null;
+  pageStart: number | null;
+  pageEnd: number | null;
+  hasChildren: boolean;
   createdAt: string;
   classificationSuggestions?: Array<{
     templateId: string;
@@ -61,6 +66,9 @@ type ClassificationResponse = {
   error?: string;
 };
 
+type SplitPage = { page: number; text: string };
+type SplitRange = { start: number; end: number };
+
 let uploadSequence = 0;
 
 function displayDate(value: string) {
@@ -83,6 +91,11 @@ export function DocumentsPanel({ title }: { title: string }) {
   const [autoDetect, setAutoDetect] = useState(false);
   const [selectedTemplates, setSelectedTemplates] = useState<Record<string, string>>({});
   const [startingExtraction, setStartingExtraction] = useState<string | null>(null);
+  const [splitTarget, setSplitTarget] = useState<DocumentRow | null>(null);
+  const [splitPages, setSplitPages] = useState<SplitPage[]>([]);
+  const [splitRangeText, setSplitRangeText] = useState("");
+  const [splitError, setSplitError] = useState("");
+  const [splitting, setSplitting] = useState(false);
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState("");
   const [templateFilter, setTemplateFilter] = useState("");
@@ -300,6 +313,91 @@ export function DocumentsPanel({ title }: { title: string }) {
     }
   }
 
+  async function openSplitDialog(document: DocumentRow) {
+    setSplitTarget(document);
+    setSplitPages([]);
+    setSplitRangeText("");
+    setSplitError("");
+    try {
+      const response = await fetch(`/api/documents/${document.id}/split`);
+      const result = await response.json() as {
+        pages?: SplitPage[];
+        error?: string;
+      };
+      if (!response.ok) throw new Error(result.error ?? "Unable to inspect PDF pages.");
+      const pages = result.pages ?? [];
+      setSplitPages(pages);
+      setSplitRangeText(pages.length > 1 ? `1-${pages.length}` : "");
+      if (pages.length < 2) setSplitError("A PDF must have at least two pages to split.");
+    } catch (cause) {
+      setSplitError(cause instanceof Error ? cause.message : "Unable to inspect PDF pages.");
+    }
+  }
+
+  async function splitDocument() {
+    if (!splitTarget) return;
+    setSplitError("");
+    const ranges: SplitRange[] = [];
+    for (const part of splitRangeText.split(",")) {
+      const match = /^\s*(\d+)\s*-\s*(\d+)\s*$/.exec(part);
+      if (!match) {
+        setSplitError("Enter page ranges such as 1-2, 3-4.");
+        return;
+      }
+      ranges.push({ start: Number(match[1]), end: Number(match[2]) });
+    }
+
+    setSplitting(true);
+    try {
+      const response = await fetch(`/api/documents/${splitTarget.id}/split`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ranges }),
+      });
+      const result = await response.json() as {
+        children?: Array<{ id: string; name: string }>;
+        error?: string;
+      };
+      if (!response.ok) throw new Error(result.error ?? "Unable to split PDF.");
+      const children = result.children ?? [];
+      let failedClassifications = 0;
+      if (autoDetect) {
+        for (const child of children) {
+          try {
+            const classificationResponse = await fetch("/api/documents/classify", {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({ documentId: child.id }),
+            });
+            const classification = await classificationResponse.json() as ClassificationResponse;
+            if (!classificationResponse.ok) throw new Error(classification.error ?? "Classification failed.");
+            if (classification.status !== "classified" || !classification.selected) continue;
+            const extractionResponse = await fetch("/api/extractions", {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify({
+                documentId: child.id,
+                templateId: classification.selected.templateId,
+              }),
+            });
+            if (!extractionResponse.ok) failedClassifications += 1;
+          } catch {
+            failedClassifications += 1;
+          }
+        }
+      }
+      setReloadToken((current) => current + 1);
+      setSplitTarget(null);
+      if (failedClassifications) {
+        setError(`Split into ${children.length} documents; automatic detection failed for ${failedClassifications}.`);
+      }
+    } catch (cause) {
+      setSplitError(cause instanceof Error ? cause.message : "Unable to split PDF.");
+    } finally {
+      setSplitting(false);
+    }
+  }
+
   return (
     <main className="app-content">
       <div className="app-heading">
@@ -445,6 +543,20 @@ export function DocumentsPanel({ title }: { title: string }) {
                   )}
                 </span>
               )}
+              {document.contentType === "application/pdf" && !document.parentDocumentId && !document.hasChildren && (
+                <button
+                  type="button"
+                  className="filter-reset"
+                  onClick={() => void openSplitDialog(document)}
+                >
+                  Split PDF
+                </button>
+              )}
+              {document.parentDocumentId && document.pageStart !== null && document.pageEnd !== null && (
+                <small className="document-page-range">
+                  Pages {document.pageStart}–{document.pageEnd}
+                </small>
+              )}
               {document.approvedRunId && (
                 <span className="export-format-links" aria-label="Export approved extraction">
                   {(["json", "csv", "xlsx"] as const).map((format) => (
@@ -471,6 +583,31 @@ export function DocumentsPanel({ title }: { title: string }) {
           </button>
         </nav>
       </section>
+      {splitTarget && (
+        <section className="pdf-split-dialog" role="dialog" aria-modal="true" aria-labelledby="pdf-split-title">
+          <div className="pdf-split-heading">
+            <div><p>DOCUMENT SPLITTER</p><h2 id="pdf-split-title">Split {splitTarget.name}</h2></div>
+            <button type="button" className="filter-reset" disabled={splitting} onClick={() => setSplitTarget(null)}>Close</button>
+          </div>
+          <p>Assign every page to an ordered, non-overlapping range. Each range becomes a tenant-private child PDF.</p>
+          <label>Page ranges
+            <input
+              aria-label="Page ranges"
+              value={splitRangeText}
+              onChange={(event) => setSplitRangeText(event.currentTarget.value)}
+              placeholder="1-2, 3-4"
+              disabled={splitting}
+            />
+          </label>
+          <ol className="pdf-split-pages">
+            {splitPages.map(({ page, text }) => <li key={page}><strong>Page {page}</strong><span>{text}</span></li>)}
+          </ol>
+          {splitError && <p className="upload-error" role="alert">{splitError}</p>}
+          <button type="button" className="app-primary" disabled={splitting || splitPages.length < 2} onClick={() => void splitDocument()}>
+            {splitting ? "Splitting…" : "Create child documents"}
+          </button>
+        </section>
+      )}
     </main>
   );
 }
