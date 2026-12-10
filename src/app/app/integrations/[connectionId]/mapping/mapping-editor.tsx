@@ -2,7 +2,64 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import type { MappingRule } from "@/connectors/mapping-rules";
+import { mappingTransformSchema } from "@/connectors/mapping-rules";
+import type { MappingRule, MappingTransform } from "@/connectors/mapping-rules";
+
+const transformTypes = [
+  "identity",
+  "constant",
+  "rename",
+  "formatDate",
+  "numberFormat",
+  "round",
+  "uppercase",
+  "lowercase",
+  "trim",
+  "concat",
+  "split",
+  "regexExtract",
+  "lookup",
+  "conditional",
+  "currencyConvert",
+  "sumLineItems",
+  "countLineItems",
+  "defaultIfEmpty",
+  "expression",
+] as const satisfies readonly MappingTransform["type"][];
+
+function initialTransform(type: MappingTransform["type"], sourcePath?: string): MappingTransform {
+  switch (type) {
+    case "identity": return { type };
+    case "constant": return { type, value: "" };
+    case "rename": return { type, from: "source", to: "target" };
+    case "formatDate": return { type, format: "iso-date" };
+    case "numberFormat": return { type, decimals: 2, grouping: false };
+    case "round": return { type, decimals: 0, mode: "round" };
+    case "uppercase":
+    case "lowercase":
+    case "trim":
+    case "countLineItems": return { type };
+    case "concat": return { type, sourcePaths: sourcePath ? [sourcePath] : [], separator: "" };
+    case "split": return { type, separator: "," };
+    case "regexExtract": return { type, pattern: ".*", group: 0 };
+    case "lookup": return {
+      type,
+      tableId: "00000000-0000-4000-8000-000000000000",
+      defaultValue: "",
+    };
+    case "conditional": return {
+      type,
+      operator: "equals",
+      compareValue: "",
+      thenValue: "",
+      elseValue: "",
+    };
+    case "currencyConvert": return { type, rate: 1, decimals: 2 };
+    case "sumLineItems": return { type };
+    case "defaultIfEmpty": return { type, value: "" };
+    case "expression": return { type, expression: "fields.total" };
+  }
+}
 
 interface MappingEditorProps {
   connectionId: string;
@@ -27,6 +84,7 @@ export function MappingEditor(props: MappingEditorProps) {
   const [saving, setSaving] = useState(false);
   const [savedVersion, setSavedVersion] = useState<number>();
   const [destinationFields, setDestinationFields] = useState(props.destinationFields);
+  const [transformDrafts, setTransformDrafts] = useState<Record<string, string>>({});
 
   function addDestination(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -57,17 +115,43 @@ export function MappingEditor(props: MappingEditorProps) {
     }
   }
 
+  function updateTransform(rule: MappingRule, rawTransform: string) {
+    setTransformDrafts((current) => ({ ...current, [rule.destinationPath]: rawTransform }));
+    try {
+      const parsed = mappingTransformSchema.safeParse(JSON.parse(rawTransform) as unknown);
+      if (!parsed.success) return;
+      setRules((current) => current.map((entry) => entry.destinationPath === rule.destinationPath
+        ? { ...entry, transform: parsed.data }
+        : entry));
+    } catch {
+      return;
+    }
+  }
+
   async function save() {
     setSaving(true);
     setError("");
     try {
+      const validatedRules = rules.map((rule) => {
+        const draft = transformDrafts[rule.destinationPath];
+        if (draft === undefined) return rule;
+        let value: unknown;
+        try {
+          value = JSON.parse(draft) as unknown;
+        } catch {
+          throw new Error(`Transform JSON for ${rule.destinationPath} is invalid.`);
+        }
+        const parsed = mappingTransformSchema.safeParse(value);
+        if (!parsed.success) throw new Error(`Transform configuration for ${rule.destinationPath} is invalid.`);
+        return { ...rule, transform: parsed.data };
+      });
       const response = await fetch(`/api/connections/${props.connectionId}/mappings`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           templateId: props.templateId,
           templateVersion: props.templateVersion,
-          rules,
+          rules: validatedRules,
         }),
       });
       const result = await response.json() as { version?: number; error?: string };
@@ -75,6 +159,7 @@ export function MappingEditor(props: MappingEditorProps) {
         throw new Error(result.error ?? "Unable to save mapping.");
       }
       setSavedVersion(result.version);
+      setRules(validatedRules);
       router.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to save mapping.");
@@ -190,7 +275,37 @@ export function MappingEditor(props: MappingEditorProps) {
           <ul className="mapping-rules-list">
             {rules.map((rule) => (
               <li key={`${rule.sourcePath}:${rule.destinationPath}`}>
-                <span>{rule.sourcePath}</span><b aria-hidden="true">→</b><span>{rule.destinationPath}</span>
+                <span>{rule.sourcePath ?? "(value from transform)"}</span><b aria-hidden="true">→</b><span>{rule.destinationPath}</span>
+                <label className="mapping-transform">
+                  <span>Transform</span>
+                  <select
+                    value={rule.transform.type}
+                    onChange={(event) => {
+                      const type = transformTypes.find((candidate) => candidate === event.target.value);
+                      if (!type) return;
+                      const transform = initialTransform(type, rule.sourcePath);
+                      const transformJson = JSON.stringify(transform, null, 2);
+                      setTransformDrafts((current) => ({
+                        ...current,
+                        [rule.destinationPath]: transformJson,
+                      }));
+                      setRules((current) => current.map((entry) =>
+                        entry.destinationPath === rule.destinationPath
+                          ? { ...entry, transform }
+                          : entry,
+                      ));
+                    }}
+                  >
+                    {transformTypes.map((type) => <option key={type} value={type}>{type}</option>)}
+                  </select>
+                  <textarea
+                    aria-label={`Transform configuration for ${rule.destinationPath}`}
+                    rows={3}
+                    spellCheck={false}
+                    value={transformDrafts[rule.destinationPath] ?? JSON.stringify(rule.transform, null, 2)}
+                    onChange={(event) => updateTransform(rule, event.target.value)}
+                  />
+                </label>
                 <button
                   type="button"
                   aria-label={`Remove mapping to ${rule.destinationPath}`}

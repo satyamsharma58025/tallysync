@@ -62,8 +62,8 @@ const connector: Connector<{ endpoint: string; token: string }> = {
   async dryRun() {
     return { supported: true };
   },
-  async deliver(_payload, config, context) {
-    connectorCalls(config, context);
+  async deliver(payload, config, context) {
+    connectorCalls(payload, config, context);
     if (failConnector) throw new Error(`Upstream request failed using ${config.token}`);
     if (returnNonRetryable) {
       return { status: "failed", response: { reason: "rejected" }, retryable: false };
@@ -154,7 +154,11 @@ describe.skipIf(!integration)("connector delivery processing", () => {
         templateVersion: 1,
         connectionId,
         version: 1,
-        rules: [],
+        rules: [{
+          sourcePath: "total",
+          destinationPath: "amount",
+          transform: { type: "round", decimals: 0, mode: "round" },
+        }],
         status: "active",
       });
       await tx.insert(deliveries).values([
@@ -217,10 +221,13 @@ describe.skipIf(!integration)("connector delivery processing", () => {
     await expect(processDelivery(job, registry)).resolves.toMatchObject({ status: "delivered" });
     await expect(processDelivery(job, registry)).resolves.toEqual({ status: "delivered", duplicate: true });
     expect(connectorCalls).toHaveBeenCalledOnce();
-    expect(connectorCalls.mock.calls[0]?.[1]).toMatchObject({
+    expect(connectorCalls.mock.calls[0]?.[2]).toMatchObject({
       idempotencyKey: makeDeliveryIdempotencyKey(tenantId, runId, connectionId, 1),
       tenantId,
       attempt: 1,
+    });
+    expect(connectorCalls.mock.calls[0]?.[0]).toMatchObject({
+      fields: { amount: 42 },
     });
 
     const [persisted] = await withTenant(tenantId, (tx) =>

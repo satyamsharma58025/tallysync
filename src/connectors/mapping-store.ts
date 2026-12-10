@@ -39,7 +39,15 @@ export async function saveMappingVersion(
     if (!template) return { state: "template_not_found" as const };
 
     const availableSourcePaths = new Set(schemaFieldPaths(template.jsonSchema));
-    if (input.rules.some((rule) => !availableSourcePaths.has(rule.sourcePath))) {
+    const referencedPaths = input.rules.flatMap((rule) => {
+      const transformPaths = rule.transform.type === "concat"
+        ? rule.transform.sourcePaths
+        : rule.transform.type === "currencyConvert" && rule.transform.datePath
+          ? [rule.transform.datePath]
+          : [];
+      return [...(rule.sourcePath ? [rule.sourcePath] : []), ...transformPaths];
+    });
+    if (referencedPaths.some((path) => !availableSourcePaths.has(path))) {
       return { state: "invalid_source_path" as const };
     }
 

@@ -10,6 +10,7 @@ import {
 import { withTenant } from "../src/db";
 import { connectorRegistry } from "../src/connectors";
 import { ConnectorError, getConnectorErrorCode } from "../src/connectors/errors";
+import { executeMappingRules } from "../src/connectors/mapping-transform";
 import { decryptConnectionSecrets } from "../src/connectors/tenant-key-store";
 import { redactSensitiveValues } from "../src/connectors/secrets";
 import { withConnectionDeliveryLimit } from "../src/queue/delivery-limits";
@@ -76,7 +77,7 @@ async function persistAttemptFailure(
       nextRetryAt: retryAt,
       updatedAt: new Date(),
     }).where(eq(deliveries.id, job.data.deliveryId));
-    if (!isCircuitOpen) {
+    if (!isCircuitOpen && code !== "INVALID_MAPPING") {
       await tx.update(connections).set({
         consecutiveFailures: nextFailureCount,
         circuitOpenUntil,
@@ -163,16 +164,24 @@ export async function processDelivery(
         eq(extractedFields.tenantId, tenantId),
       )),
   );
-  const payload = {
-    runId: delivery.runId,
-    mappingVersion: delivery.mappingVersion,
-    mappingRules: delivery.mappingRules,
-    fields: Object.fromEntries(fields.map((field) => [field.path, field.value])),
-  };
+  const sourceFields = Object.fromEntries(fields.map((field) => [field.path, field.value]));
   const attempt = job.attemptsMade + 1;
-  const requestSnapshot = redactSensitiveValues(payload, Object.values(secrets));
+  let requestSnapshot: unknown;
 
   try {
+    const mappedFields = executeMappingRules(
+      sourceFields,
+      delivery.mappingRules,
+      {},
+      connector.mappingTargetSchema,
+    );
+    const payload = {
+      runId: delivery.runId,
+      mappingVersion: delivery.mappingVersion,
+      mappingRules: delivery.mappingRules,
+      fields: mappedFields,
+    };
+    requestSnapshot = redactSensitiveValues(payload, Object.values(secrets));
     await withTenant(tenantId, (tx) => tx.update(deliveries).set({
       status: "sending",
       attempts: attempt,

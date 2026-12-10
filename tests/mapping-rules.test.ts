@@ -23,6 +23,11 @@ describe("mapping rules", () => {
       destinationPath: "amount",
       transform: { type: "execute", code: "unsafe" },
     }]).success).toBe(false);
+    expect(mappingRulesSchema.safeParse([{
+      sourcePath: "total",
+      destinationPath: "reference",
+      transform: { type: "regexExtract", pattern: "(a|aa)+$" },
+    }]).success).toBe(false);
   });
 
   it("flattens object and array schemas to field paths", () => {
@@ -38,6 +43,6 @@ describe("mapping rules", () => {
           },
         },
       },
-    })).toEqual(["total", "lines[].description"]);
+    })).toEqual(["total", "lines", "lines[]", "lines[].description"]);
   });
 });
