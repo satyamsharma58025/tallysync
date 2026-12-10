@@ -3,7 +3,11 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { templateFunctionGroups } from "@/templates/template-format";
-import { validateCustomTemplateSample, type CustomTemplateField } from "@/templates/custom-template";
+import {
+  customTemplateRequestSchema,
+  validateCustomTemplateSample,
+  type CustomTemplateField,
+} from "@/templates/custom-template";
 
 type Field = CustomTemplateField;
 type FieldType = Field["type"];
@@ -26,6 +30,7 @@ export function CustomTemplateBuilder() {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
+  const [proposing, setProposing] = useState(false);
 
   function updateField(index: number, patch: Partial<Field>) {
     setFields((current) => current.map((field, position) =>
@@ -59,6 +64,44 @@ export function CustomTemplateBuilder() {
     }
   }
 
+  async function propose() {
+    setError("");
+    setMessage("");
+    setProposing(true);
+    try {
+      const response = await fetch("/api/templates/propose", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ description }),
+      });
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error ?? "Unable to propose a template.");
+      const parsed = customTemplateRequestSchema.safeParse(result);
+      if (!parsed.success) throw new Error("The AI proposal did not match the template format.");
+      setTitle(parsed.data.title);
+      setDescription(parsed.data.description);
+      setGroup(parsed.data.functionGroup);
+      setFields(parsed.data.fields);
+      setSample(JSON.stringify(Object.fromEntries(parsed.data.fields.map((field) => {
+        const value = field.type === "number" || field.type === "integer"
+          ? 0
+          : field.type === "boolean"
+            ? false
+            : field.type === "enum"
+              ? field.enumValues?.[0] ?? ""
+              : field.type === "date"
+                ? "2026-01-01"
+                : "example";
+        return [field.key, value];
+      })), null, 2));
+      setMessage("AI proposal ready. Review and edit the fields and sample before saving.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to propose a template.");
+    } finally {
+      setProposing(false);
+    }
+  }
+
   async function save() {
     setError("");
     setMessage("");
@@ -87,6 +130,14 @@ export function CustomTemplateBuilder() {
       <div className="custom-template-fields">
         <label>Template name<input value={title} maxLength={120} onChange={(event) => setTitle(event.target.value)} /></label>
         <label>Description<textarea value={description} maxLength={500} onChange={(event) => setDescription(event.target.value)} /></label>
+        <button
+          type="button"
+          className="filter-reset"
+          disabled={proposing || !description.trim()}
+          onClick={() => void propose()}
+        >
+          {proposing ? "Proposing…" : "Propose schema with AI"}
+        </button>
         <label>Function group
           <select value={group} onChange={(event) => setGroup(event.target.value as Group)}>
             {templateFunctionGroups.map((item) => <option key={item} value={item}>{item}</option>)}

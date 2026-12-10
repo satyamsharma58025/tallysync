@@ -6,6 +6,8 @@ const plainText = z.string().trim().refine((value) =>
   && !/(ignore\s+(all\s+)?previous\s+instructions|system\s+prompt|instructions?:)/i.test(value),
 );
 
+export const customTemplateDescriptionSchema = plainText.min(1).max(500);
+
 export const customTemplateFieldSchema = z.object({
   key: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/),
   type: z.enum(["string", "number", "integer", "boolean", "date", "enum"]),
@@ -38,7 +40,7 @@ export const customTemplateFieldSchema = z.object({
 
 export const customTemplateRequestSchema = z.object({
   title: z.string().trim().min(1).max(120),
-  description: plainText.min(1).max(500),
+  description: customTemplateDescriptionSchema,
   functionGroup: z.enum(templateFunctionGroups),
   fields: z.array(customTemplateFieldSchema).min(1).max(100),
 }).strict().refine((input) =>

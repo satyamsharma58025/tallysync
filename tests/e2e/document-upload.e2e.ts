@@ -338,13 +338,23 @@ test("signs in, uploads a document and detects a duplicate", async ({ page, requ
     await expect(page.getByRole("status")).toContainText("private draft (v2)");
     await expect(page.getByRole("heading", { name: "Workspace templates" })).toBeVisible();
     await page.getByRole("link", { name: "Create template" }).click();
-    await page.getByLabel("Template name").fill(`Smoke custom ${runId.slice(0, 8)}`);
     await page.getByLabel("Description").first().fill("Capture a synthetic invoice number and total.");
-    await page.locator(".custom-template-fields").getByLabel("Function group").selectOption("finance");
-    await page.getByRole("button", { name: "Add field" }).click();
-    await page.getByLabel("Field name").nth(1).fill("total");
-    await page.getByLabel("Type").nth(1).selectOption("number");
-    await page.getByLabel("Description").nth(1).fill("Synthetic amount due.");
+    await page.route("**/api/templates/propose", async (route) => route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        title: `Smoke custom ${runId.slice(0, 8)}`,
+        description: "Capture a synthetic invoice number and total.",
+        functionGroup: "finance",
+        fields: [
+          { key: "document_number", type: "string", description: "Invoice number.", required: true },
+          { key: "total", type: "number", description: "Synthetic amount due.", required: true },
+        ],
+      }),
+    }));
+    await page.getByRole("button", { name: "Propose schema with AI" }).click();
+    await expect(page.getByRole("status")).toContainText("AI proposal ready");
+    await page.unroute("**/api/templates/propose");
     await page.getByLabel("Sample JSON").fill('{\n  "document_number": "SYN-001",\n  "total": 42.5\n}');
     await page.getByRole("button", { name: "Validate sample" }).click();
     await expect(page.getByRole("status")).toContainText("Sample matches");
