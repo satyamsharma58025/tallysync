@@ -276,15 +276,30 @@ test("signs in, uploads a document and detects a duplicate", async ({ page, requ
     }));
     await page.getByRole("button", { name: "Create destination" }).click();
     await expect(page.getByRole("status")).toContainText("Destination created");
-    const [protectedConnection] = await admin`select config, encrypted_secrets from connections
+    const [protectedConnection] = await admin`select id, config, encrypted_secrets from connections
       where tenant_id = ${user.default_tenant_id} and name = 'Smoke webhook'
       order by created_at desc limit 1`;
+    if (!protectedConnection?.id) throw new Error("Created webhook connection was not found.");
     expect(protectedConnection?.config).toMatchObject({
       url: "https://destination.example.test/hook",
       bodyFormat: "json",
     });
     expect(JSON.stringify(protectedConnection?.encrypted_secrets)).not.toContain(signingSecret);
     expect(JSON.stringify(protectedConnection?.encrypted_secrets)).toContain('"signingSecret"');
+    const rotatedSigningSecret = `rotated-signing-secret-${runId}`;
+    const rotationResponse = await page.context().request.post(
+      new URL(`/api/connections/${protectedConnection.id}/secrets/rotate`, authenticatedOrigin).toString(),
+      { data: { secrets: { signingSecret: rotatedSigningSecret } } },
+    );
+    expect(rotationResponse.status()).toBe(200);
+    expect(await rotationResponse.json()).toEqual({
+      rotated: true,
+      fields: ["signingSecret"],
+    });
+    const [rotatedConnection] = await admin`select encrypted_secrets from connections
+      where id = ${protectedConnection.id} and tenant_id = ${user.default_tenant_id}`;
+    expect(JSON.stringify(rotatedConnection?.encrypted_secrets)).not.toContain(rotatedSigningSecret);
+    expect(rotatedConnection?.encrypted_secrets).not.toEqual(protectedConnection.encrypted_secrets);
     await page.getByLabel("Connector").selectOption("email");
     await page.getByLabel("Connection name").fill("Smoke email");
     await page.getByLabel("Configuration JSON").fill(JSON.stringify({

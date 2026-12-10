@@ -30,6 +30,7 @@
 
 - Tenant data keys are wrapped by a master key and connector secrets are AES-GCM encrypted at rest.
 - Secrets are write-only in client-facing schemas and redacted from logs and delivery snapshots.
+- Credential replacement accepts only connector schema fields marked `writeOnly`; the endpoint never returns secret values and its audit payload contains field names only.
 - Webhook signatures cover a timestamp and body; receivers must reject stale timestamps and verify HMAC-SHA256.
 - Network connectors must re-resolve DNS, reject private/loopback/link-local/mapped-IPv4/IPv6 and metadata addresses, cap redirects, response size and timeout.
 - Delivery idempotency keys combine tenant, run, connection and mapping version.

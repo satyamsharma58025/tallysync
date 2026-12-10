@@ -23,3 +23,5 @@ Return delivery failures with a stable status and whether they are retryable. Th
 ## Worked example
 
 The webhook connector demonstrates HMAC signing, timestamp replay protection, XML/JSON serialization, and a masked dry-run preview. It is registered in the lazy registry and has no special core routing.
+
+Owners and admins can replace write-only credentials without reading the saved values using `POST /api/connections/{connectionId}/secrets/rotate` with `{ "secrets": { "<writeOnlyField>": "<replacement>" } }`. Only fields marked `writeOnly` in the connector schema are accepted. Values stay encrypted at rest; the audit event records field names only.
