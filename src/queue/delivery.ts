@@ -21,6 +21,17 @@ export interface DeadLetterDeliveryData extends DeliveryJobData {
   failedAt: string;
 }
 
+interface RetainedDeliveryJob {
+  getState(): Promise<string>;
+  retry(state: "failed"): Promise<void>;
+  remove(): Promise<void>;
+}
+
+interface DeliveryRetryQueue {
+  getJob(jobId: string): Promise<RetainedDeliveryJob | undefined>;
+  add(name: string, data: DeliveryJobData, options: { jobId: string }): Promise<unknown>;
+}
+
 let deliveryQueue: Queue<DeliveryJobData> | undefined;
 let deadLetterQueue: Queue<DeadLetterDeliveryData> | undefined;
 
@@ -63,6 +74,31 @@ export function getDeliveryDeadLetterQueue() {
     defaultJobOptions: { removeOnComplete: false, removeOnFail: false },
   });
   return deadLetterQueue;
+}
+
+export async function retryOrRequeueDeliveryJob(
+  queue: DeliveryRetryQueue,
+  tenantId: string,
+  deliveryId: string,
+) {
+  const jobId = `delivery-${deliveryId}`;
+  const existing = await queue.getJob(jobId);
+  if (existing) {
+    const state = await existing.getState();
+    if (state === "failed") {
+      await existing.retry("failed");
+      return;
+    }
+    if (["waiting", "delayed", "active", "waiting-children", "prioritized", "paused"].includes(state)) {
+      return;
+    }
+    await existing.remove();
+  }
+  await queue.add("deliver", { tenantId, deliveryId }, { jobId });
+}
+
+export async function retryDeliveryJob(tenantId: string, deliveryId: string) {
+  return retryOrRequeueDeliveryJob(getDeliveryQueue(), tenantId, deliveryId);
 }
 
 export async function enqueueDelivery(

@@ -105,6 +105,22 @@ export function MappingEditor(props: MappingEditorProps) {
     unmappedRequired: string[];
     typeMismatches: Array<{ runId: string; message: string }>;
   }>();
+  const [dryRunResults, setDryRunResults] = useState<Record<string, {
+    supported: boolean;
+    request?: unknown;
+    response?: unknown;
+    message?: string;
+    mappingSnapshot: string;
+  }>>({});
+  const [dryRunBusy, setDryRunBusy] = useState<string>();
+  const [testingConnection, setTestingConnection] = useState(false);
+  const [connectionHealth, setConnectionHealth] = useState<{
+    ok: boolean;
+    status: string;
+    consecutiveFailures: number;
+    error: { title: string; cause: string; fix: string } | null;
+    notificationError?: string;
+  }>();
   const [suggestions, setSuggestions] = useState<Array<{
     sourcePath: string;
     destinationPath: string;
@@ -259,6 +275,77 @@ export function MappingEditor(props: MappingEditorProps) {
     }
   }
 
+  async function dryRun(runId: string) {
+    setDryRunBusy(runId);
+    setError("");
+    try {
+      const response = await fetch(
+        `/api/connections/${props.connectionId}/mappings/dry-run`,
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            runId,
+            templateId: props.templateId,
+            templateVersion: props.templateVersion,
+            rules,
+          }),
+        },
+      );
+      const result = await response.json() as {
+        error?: string;
+        supported?: boolean;
+        request?: unknown;
+        response?: unknown;
+        message?: string;
+      };
+      if (!response.ok) throw new Error(result.error ?? "Unable to dry-run connector request.");
+      setDryRunResults((current) => ({
+        ...current,
+        [runId]: {
+          ...result,
+          supported: result.supported === true,
+          mappingSnapshot: JSON.stringify(rules),
+        },
+      }));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to dry-run connector request.");
+    } finally {
+      setDryRunBusy(undefined);
+    }
+  }
+
+  async function testConnection() {
+    setTestingConnection(true);
+    setError("");
+    try {
+      const response = await fetch(`/api/connections/${props.connectionId}/test`, {
+        method: "POST",
+      });
+      const result = await response.json() as {
+        error?: string | { title: string; cause: string; fix: string } | null;
+        ok?: boolean;
+        status?: string;
+        consecutiveFailures?: number;
+        notificationError?: string;
+      };
+      if (!response.ok) {
+        throw new Error(typeof result.error === "string" ? result.error : "Unable to test connection.");
+      }
+      setConnectionHealth({
+        ok: result.ok === true,
+        status: result.status ?? "unknown",
+        consecutiveFailures: result.consecutiveFailures ?? 0,
+        error: typeof result.error === "object" ? result.error : null,
+        notificationError: result.notificationError,
+      });
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to test connection.");
+    } finally {
+      setTestingConnection(false);
+    }
+  }
+
   async function suggestMappings() {
     setSuggesting(true);
     setError("");
@@ -343,8 +430,29 @@ export function MappingEditor(props: MappingEditorProps) {
           <span>{props.connectorName}</span>
           <strong>{savedVersion ? `Saved draft v${savedVersion}` : "Draft mapping"}</strong>
           <Link href="/app/lookups">Manage lookup tables</Link>
+          {props.canManage && (
+            <button
+              type="button"
+              className="filter-reset"
+              disabled={testingConnection}
+              onClick={() => void testConnection()}
+            >
+              {testingConnection ? "Testing…" : "Test connection"}
+            </button>
+          )}
         </div>
       </div>
+      {connectionHealth && (
+        <p
+          className={connectionHealth.ok ? "lookup-message" : "mapping-error"}
+          role={connectionHealth.ok ? "status" : "alert"}
+        >
+          {connectionHealth.ok
+            ? "Connection test passed. A health check is scheduled every six hours."
+            : `${connectionHealth.error?.title ?? "Connection test failed"} (${connectionHealth.consecutiveFailures} consecutive failures; ${connectionHealth.status}). ${connectionHealth.error?.fix ?? ""}`}
+          {connectionHealth.notificationError ? ` ${connectionHealth.notificationError}` : ""}
+        </p>
+      )}
 
       <div className="mapping-columns">
         <section className="mapping-panel" aria-labelledby="mapping-source-heading">
@@ -579,8 +687,8 @@ export function MappingEditor(props: MappingEditorProps) {
         </section>
       )}
 
-      {props.canManage && (
-        <section className="mapping-preview">
+      {error && <p className="mapping-error" role="alert">{error}</p>}
+      <section className="mapping-preview">
           <div className="mapping-panel-heading">
             <div><p>VALIDATION</p><h2>Live preview</h2></div>
             <button type="button" className="filter-reset" disabled={previewing} onClick={() => void previewMapping()}>
@@ -605,6 +713,30 @@ export function MappingEditor(props: MappingEditorProps) {
                     <li key={item.runId}>
                       <strong>{item.runId}</strong>
                       <code>{JSON.stringify(item.fields)}</code>
+                      <button
+                        type="button"
+                        className="filter-reset"
+                        disabled={dryRunBusy === item.runId}
+                        onClick={() => void dryRun(item.runId)}
+                      >
+                        {dryRunBusy === item.runId ? "Preparing…" : "Dry run destination request"}
+                      </button>
+                      {dryRunResults[item.runId]?.mappingSnapshot === JSON.stringify(rules) && (
+                        <details className="mapping-dry-run-result">
+                          <summary>
+                            {dryRunResults[item.runId].supported
+                              ? "Request preview (not sent)"
+                              : "Dry run not supported"}
+                          </summary>
+                          {dryRunResults[item.runId].message && <p>{dryRunResults[item.runId].message}</p>}
+                          {dryRunResults[item.runId].request !== undefined && (
+                            <pre>{JSON.stringify(dryRunResults[item.runId].request, null, 2)}</pre>
+                          )}
+                          {dryRunResults[item.runId].response !== undefined && (
+                            <pre>{JSON.stringify(dryRunResults[item.runId].response, null, 2)}</pre>
+                          )}
+                        </details>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -612,7 +744,6 @@ export function MappingEditor(props: MappingEditorProps) {
             ) : <p className="mapping-hint">No approved runs are available for this template yet.</p>
           ) : <p className="mapping-hint">Preview mapping output from the latest approved runs without sending anything.</p>}
         </section>
-      )}
 
       {props.canManage && (
         <section className="mapping-suggestions">
@@ -649,7 +780,6 @@ export function MappingEditor(props: MappingEditorProps) {
       {props.canManage && (
         <div className="mapping-save-row">
           {message && <p className="lookup-message" role="status">{message}</p>}
-          {error && <p className="mapping-error" role="alert">{error}</p>}
           {draftOriginVersion && <span>Draft restored from v{draftOriginVersion}</span>}
           <button type="button" className="app-primary" disabled={saving} onClick={save}>
             {saving ? "Saving…" : "Save as new version"}

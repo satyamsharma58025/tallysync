@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import postgres from "postgres";
+import { getConnectionHealthQueue, closeConnectionHealthQueue } from "../../src/queue/connection-health";
+import { closeRedisConnection } from "../../src/queue/connection";
 
 type MailMessage = {
   Content?: unknown;
@@ -68,6 +70,7 @@ test("signs in, uploads a document and detects a duplicate", async ({ page, requ
   if (!process.env.DATABASE_ADMIN_URL) throw new Error("Admin database connection is unavailable.");
   const runId = randomUUID();
   const templateId = randomUUID();
+  const connectionId = randomUUID();
   const admin = postgres(process.env.DATABASE_ADMIN_URL, { max: 1 });
   try {
     const [user] = await admin`select id, default_tenant_id from users where email = ${email}`;
@@ -194,7 +197,23 @@ test("signs in, uploads a document and detects a duplicate", async ({ page, requ
     });
     expect(JSON.stringify(persisted?.review_corrections)).toContain('"path":"total"');
     expect(JSON.stringify(persisted?.audit_payload)).toContain('"to":9.5');
+
+    await admin`insert into connections
+      (id, tenant_id, connector_id, name, config, encrypted_secrets)
+      values (${connectionId}, ${user.default_tenant_id}, 'download', 'Smoke export',
+        '{}'::jsonb, '{}'::jsonb)`;
+    await page.goto(new URL(`/app/integrations/${connectionId}/mapping?templateId=${templateId}`, authenticatedOrigin).toString());
+    await page.getByRole("button", { name: "Test connection" }).click();
+    await expect(page.getByRole("status")).toContainText("A health check is scheduled every six hours");
+    const [health] = await admin`select last_tested_at, status from connections where id = ${connectionId}`;
+    expect(health?.last_tested_at).toBeTruthy();
+    expect(health?.status).toBe("active");
+    await page.goto(new URL("/app/audit", authenticatedOrigin).toString());
+    await expect(page.getByText("Connection health check passed")).toBeVisible();
   } finally {
+    await getConnectionHealthQueue().removeJobScheduler(`connection-health-${connectionId}`);
+    await closeConnectionHealthQueue();
+    await closeRedisConnection();
     await admin.end();
   }
 });

@@ -1,13 +1,13 @@
 import { notFound, redirect } from "next/navigation";
 import Link from "next/link";
-import { eq } from "drizzle-orm";
+import { desc, eq, inArray } from "drizzle-orm";
 import {
   Archive, Boxes, Cable, CircleGauge, ScrollText,
   Settings, TableProperties, Workflow,
 } from "lucide-react";
 import { AuthorizationError, requireRole } from "@/auth/authorization";
 import { withTenant } from "@/db";
-import { connections } from "@/db/schema";
+import { auditEvents, connections } from "@/db/schema";
 
 export const instant = false;
 
@@ -121,6 +121,65 @@ export default async function WorkspaceSection({
             <span className="empty-icon"><Icon size={26} /></span>
             <h2>{page.action}</h2>
             <p>{page.description} Connection setup is not available yet.</p>
+          </section>
+        )}
+      </main>
+    );
+  }
+
+  if (section === "audit") {
+    let actor;
+    try {
+      actor = await requireRole("owner", "admin", "reviewer", "uploader", "viewer");
+    } catch (error) {
+      if (error instanceof AuthorizationError) {
+        if (error.status === 401) redirect("/sign-in");
+        notFound();
+      }
+      throw error;
+    }
+    const healthEvents = await withTenant(actor.tenantId, (tx) =>
+      tx.select({
+        id: auditEvents.id,
+        action: auditEvents.action,
+        payload: auditEvents.payload,
+        createdAt: auditEvents.createdAt,
+      }).from(auditEvents).where(inArray(auditEvents.action, [
+        "connection.health_checked",
+        "connection.health_paused",
+      ])).orderBy(desc(auditEvents.createdAt)).limit(50),
+    );
+    return (
+      <main className="app-content">
+        <div className="app-heading">
+          <div><p>PRIMARY WORKSPACE</p><h1>{page.title}</h1></div>
+        </div>
+        {healthEvents.length ? (
+          <section className="connection-list">
+            {healthEvents.map((event) => {
+              const payload = typeof event.payload === "object" && event.payload !== null
+                ? event.payload as { ok?: boolean; connectionName?: string; errorCode?: string; failures?: number }
+                : {};
+              return (
+                <article key={event.id}>
+                  <div>
+                    <strong>{payload.ok ? "Connection health check passed" : "Connection health check failed"}</strong>
+                    <span>
+                      {payload.connectionName ?? "Destination"}
+                      {payload.errorCode ? ` · ${payload.errorCode}` : ""}
+                      {event.action === "connection.health_paused" ? " · Paused after repeated failures" : ""}
+                    </span>
+                  </div>
+                  <time dateTime={event.createdAt.toISOString()}>{event.createdAt.toLocaleString()}</time>
+                </article>
+              );
+            })}
+          </section>
+        ) : (
+          <section className="app-empty">
+            <span className="empty-icon"><ScrollText size={26} /></span>
+            <h2>{page.action}</h2>
+            <p>{page.description}</p>
           </section>
         )}
       </main>
