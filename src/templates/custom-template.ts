@@ -23,7 +23,54 @@ export const customTemplateRequestSchema = z.object({
   { message: "Field names must be unique.", path: ["fields"] },
 );
 
+export const customTemplateInterchangeSchema = z.object({
+  format: z.literal("tallysync.custom-template"),
+  formatVersion: z.literal(1),
+  template: customTemplateRequestSchema,
+}).strict();
+
 export type CustomTemplateField = z.infer<typeof customTemplateFieldSchema>;
+
+export function customTemplateFromSchema(jsonSchema: unknown) {
+  if (!jsonSchema || typeof jsonSchema !== "object" || Array.isArray(jsonSchema)) {
+    return { success: false as const };
+  }
+  const schema = jsonSchema as Record<string, unknown>;
+  const properties = schema.properties;
+  if (!properties || typeof properties !== "object" || Array.isArray(properties)) {
+    return { success: false as const };
+  }
+  const required = Array.isArray(schema.required) ? schema.required : [];
+  const fields: CustomTemplateField[] = [];
+  for (const [key, property] of Object.entries(properties)) {
+    if (!property || typeof property !== "object" || Array.isArray(property)) {
+      return { success: false as const };
+    }
+    const definition = property as Record<string, unknown>;
+    let type: CustomTemplateField["type"];
+    if (definition.format === "date" && definition.type === "string") type = "date";
+    else if (definition.type === "string"
+      || definition.type === "number"
+      || definition.type === "integer"
+      || definition.type === "boolean") type = definition.type;
+    else return { success: false as const };
+    fields.push({
+      key,
+      type,
+      description: typeof definition.description === "string" ? definition.description : "",
+      required: required.includes(key),
+    });
+  }
+  const parsed = customTemplateRequestSchema.safeParse({
+    title: schema.title,
+    description: schema.description,
+    functionGroup: schema.functionGroup,
+    fields,
+  });
+  return parsed.success
+    ? { success: true as const, data: parsed.data }
+    : { success: false as const };
+}
 
 export function validateCustomTemplateSample(sample: unknown, fields: readonly CustomTemplateField[]) {
   if (!sample || typeof sample !== "object" || Array.isArray(sample)) {

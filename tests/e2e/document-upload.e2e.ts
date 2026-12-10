@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import postgres from "postgres";
 import { getConnectionHealthQueue, closeConnectionHealthQueue } from "../../src/queue/connection-health";
@@ -341,6 +342,26 @@ test("signs in, uploads a document and detects a duplicate", async ({ page, requ
         and key = ${`smoke-custom-${runId.slice(0, 8)}`} order by version desc limit 1`;
     expect(customTemplate).toMatchObject({ version: 1, status: "draft" });
     expect(JSON.stringify(customTemplate?.json_schema)).toContain('"total"');
+
+    await page.goto(new URL("/app/templates", authenticatedOrigin).toString());
+    const customTemplateCard = page.locator(".template-card").filter({
+      hasText: customTemplate.key,
+    });
+    const downloadReady = page.waitForEvent("download");
+    await customTemplateCard.getByRole("button", { name: "Export JSON" }).click();
+    const download = await downloadReady;
+    const downloadPath = await download.path();
+    if (!downloadPath) throw new Error("Template export did not create a downloadable file.");
+    await page.getByLabel("Import custom template JSON").setInputFiles({
+      name: download.suggestedFilename(),
+      mimeType: "application/json",
+      buffer: await readFile(downloadPath),
+    });
+    await expect(page.getByRole("status")).toContainText("imported as a private draft");
+    const [importedTemplate] = await admin`select version, status from templates
+      where tenant_id = ${user.default_tenant_id} and key = ${customTemplate.key}
+      order by version desc limit 1`;
+    expect(importedTemplate).toMatchObject({ version: 2, status: "draft" });
 
     await page.goto(new URL(`/app/integrations/${emailConnectionId}/mapping?templateId=${templateId}`, authenticatedOrigin).toString());
     await page.getByRole("button", { name: "total", exact: true }).click();

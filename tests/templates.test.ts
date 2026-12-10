@@ -3,6 +3,8 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { validateExtractionRules } from "../src/extraction/validation";
 import {
+  customTemplateFromSchema,
+  customTemplateInterchangeSchema,
   customTemplateRequestSchema,
   validateCustomTemplateSample,
 } from "../src/templates/custom-template";
@@ -129,5 +131,38 @@ describe("custom template guardrails", () => {
     }, fields)).toContain('"total" must be a number.');
     expect(validateCustomTemplateSample({ invoice_number: "INV-001" }, fields))
       .toContain("Required field \"total\" is missing.");
+  });
+
+  it("round-trips supported custom schemas through the versioned JSON interchange format", () => {
+    const parsedRequest = customTemplateRequestSchema.parse(request);
+    const schema = {
+      title: parsedRequest.title,
+      description: parsedRequest.description,
+      functionGroup: parsedRequest.functionGroup,
+      type: "object",
+      properties: {
+        invoice_number: { type: "string", description: "Invoice identifier." },
+        total: { type: "number", description: "Amount due." },
+        issued_on: { type: "string", format: "date", description: "Issue date." },
+      },
+      required: ["invoice_number", "total"],
+    };
+    const converted = customTemplateFromSchema(schema);
+    if (!converted.success) throw new Error("Custom template schema should be exportable.");
+    const exported = customTemplateInterchangeSchema.parse({
+      format: "tallysync.custom-template",
+      formatVersion: 1,
+      template: converted.data,
+    });
+
+    expect(exported.template).toEqual(parsedRequest);
+    expect(customTemplateInterchangeSchema.safeParse({
+      ...exported,
+      formatVersion: 2,
+    }).success).toBe(false);
+    expect(customTemplateFromSchema({
+      ...schema,
+      properties: { ...schema.properties, table: { type: "array" } },
+    }).success).toBe(false);
   });
 });

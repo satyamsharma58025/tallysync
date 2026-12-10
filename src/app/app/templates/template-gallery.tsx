@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { customTemplateInterchangeSchema } from "@/templates/custom-template";
 import type { templateFunctionGroups } from "@/templates/template-format";
 
 type FunctionGroup = (typeof templateFunctionGroups)[number];
@@ -59,6 +60,7 @@ export function TemplateGallery({
   const [query, setQuery] = useState("");
   const [group, setGroup] = useState<(typeof groups)[number]>("all");
   const [pending, setPending] = useState<string>();
+  const [importing, setImporting] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const filtered = useMemo(() => {
@@ -98,8 +100,74 @@ export function TemplateGallery({
     }
   }
 
+  async function exportTemplate(template: WorkspaceTemplate) {
+    setError("");
+    setMessage("");
+    try {
+      const response = await fetch(`/api/templates/${encodeURIComponent(template.id)}/export`);
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error ?? "Unable to export template.");
+      const download = document.createElement("a");
+      download.href = URL.createObjectURL(new Blob([JSON.stringify(result, null, 2)], {
+        type: "application/json",
+      }));
+      download.download = `${template.key}-v${template.version}.json`;
+      download.click();
+      URL.revokeObjectURL(download.href);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to export template.");
+    }
+  }
+
+  async function importTemplate(file: File) {
+    setError("");
+    setMessage("");
+    if (file.size > 1_000_000) {
+      setError("Template files must be smaller than 1 MB.");
+      return;
+    }
+    setImporting(true);
+    try {
+      const imported = customTemplateInterchangeSchema.safeParse(
+        JSON.parse(await file.text()) as unknown,
+      );
+      if (!imported.success) throw new Error("File is not a supported custom template export.");
+      const response = await fetch("/api/templates", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(imported.data.template),
+      });
+      const result = await response.json() as { key?: string; version?: number; error?: string };
+      if (!response.ok) throw new Error(result.error ?? "Unable to import template.");
+      setMessage(`${result.key} v${result.version} imported as a private draft.`);
+      router.refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to import template.");
+    } finally {
+      setImporting(false);
+    }
+  }
+
   return (
     <div className="template-gallery">
+      {canManage && (
+        <section className="template-gallery-controls" aria-label="Import template">
+          <label>
+            <span>Import custom template JSON</span>
+            <input
+              type="file"
+              accept="application/json,.json"
+              disabled={importing}
+              onChange={(event) => {
+                const file = event.currentTarget.files?.[0];
+                event.currentTarget.value = "";
+                if (file) void importTemplate(file);
+              }}
+            />
+          </label>
+          {importing && <span role="status">Importing template…</span>}
+        </section>
+      )}
       <section className="template-gallery-controls" aria-label="Filter templates">
         <label>
           <span>Search templates</span>
@@ -144,6 +212,15 @@ export function TemplateGallery({
                   <summary>Preview schema</summary>
                   <pre>{JSON.stringify(template.schema, null, 2)}</pre>
                 </details>
+                {canManage && (
+                  <button
+                    type="button"
+                    className="filter-reset"
+                    onClick={() => void exportTemplate(template)}
+                  >
+                    Export JSON
+                  </button>
+                )}
               </article>
             ))}
           </div>
