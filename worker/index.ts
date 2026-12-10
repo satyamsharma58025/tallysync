@@ -7,7 +7,9 @@ import {
   getDeadLetterQueue,
 } from "../src/queue/extraction";
 import { closeRedisConnection, getRedisConnection } from "../src/queue/connection";
+import { closeDeliveryQueues } from "../src/queue/delivery";
 import { processExtraction } from "./process-extraction";
+import { createDeliveryWorker } from "./delivery-worker";
 
 const worker = new Worker<ExtractionJobData>(
   EXTRACTION_QUEUE_NAME,
@@ -17,6 +19,7 @@ const worker = new Worker<ExtractionJobData>(
     concurrency: 2,
   },
 );
+const deliveryWorker = createDeliveryWorker();
 
 async function moveToDeadLetter(job: Job<ExtractionJobData>, failureReason: string) {
   const deadLetterData: DeadLetterJobData = {
@@ -44,7 +47,9 @@ worker.on("error", (error) => console.error("Extraction worker error.", error));
 async function shutdown(signal: string) {
   console.info(`Shutting down extraction worker after ${signal}.`);
   await worker.close();
+  await deliveryWorker.close();
   await getDeadLetterQueue().close();
+  await closeDeliveryQueues();
   await closeRedisConnection();
 }
 

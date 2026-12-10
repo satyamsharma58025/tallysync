@@ -19,6 +19,7 @@
 - The synthetic invoice golden set includes hostile document text that asks extraction to falsify totals or disclose data. The pipeline flags these documents for review while preserving the extracted values; the Claude system prompt also treats document content as untrusted input.
 - Upload completion checks file signatures against the declared MIME type, enforces the 25 MB cap, verifies SHA-256, then calls the antivirus interface. Scanning is disabled unless `CLAMAV_HOST` is set; an optional ClamAV service is available with the `antivirus` Compose profile, and configured scanner failures are fail-closed.
 - Connector credentials use a random per-tenant data key wrapped with AES-256-GCM under `SECRET_MASTER_KEY`; the key-encryption provider is replaceable for a KMS-backed implementation. Owners/admins can rotate a tenant key through the authenticated rotation endpoint, which re-encrypts connection credentials and records an audit event. Secret-bearing objects have shared masking and snapshot/log redaction helpers.
+- Connector deliveries use an idempotency key derived from tenant, run, connection and mapping version; the database uniqueness constraint and BullMQ job identity prevent duplicate enqueues. The worker applies jittered exponential retries, a Redis-backed per-connection rate/concurrency limiter, and opens a circuit after five consecutive failures. Exhausted and explicitly non-retryable deliveries are persisted as dead and copied to the dead-letter queue.
 
 ## Dependency audit
 

@@ -249,10 +249,16 @@ export const connections = pgTable("connections", {
   encryptedSecrets: jsonb("encrypted_secrets").$type<Record<string, EncryptedSecret>>().notNull().default({}),
   status: varchar("status", { length: 24 }).notNull().default("active"),
   lastTestedAt: timestamp("last_tested_at", { withTimezone: true }),
+  consecutiveFailures: integer("consecutive_failures").notNull().default(0),
+  circuitOpenUntil: timestamp("circuit_open_until", { withTimezone: true }),
+  maxConcurrent: integer("max_concurrent").notNull().default(2),
+  rateLimitPerMinute: integer("rate_limit_per_minute").notNull().default(60),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
   uniqueIndex("connections_tenant_id_id_idx").on(table.tenantId, table.id),
   index("connections_tenant_status_idx").on(table.tenantId, table.status),
+  check("connections_max_concurrent_check", sql`${table.maxConcurrent} > 0`),
+  check("connections_rate_limit_check", sql`${table.rateLimitPerMinute} > 0`),
   pgPolicy("connections_tenant_isolation", {
     to: "docflow_app",
     for: "all",

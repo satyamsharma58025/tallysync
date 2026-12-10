@@ -57,6 +57,13 @@
       "when": 1796885396950,
       "tag": "0007_strange_taskmaster",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796885734570,
+      "tag": "0008_nostalgic_zuras",
+      "breakpoints": true
     }
   ]
 }

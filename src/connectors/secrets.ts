@@ -148,6 +148,23 @@ export function redactSecrets(value: unknown): unknown {
   ]));
 }
 
+export function redactSensitiveValues(value: unknown, secretValues: string[]): unknown {
+  const secretSet = secretValues.filter(Boolean);
+  const redactString = (text: string) => secretSet.reduce(
+    (output, secret) => output.replaceAll(secret, "[REDACTED]"),
+    text,
+  );
+  if (typeof value === "string") return redactString(value);
+  if (Array.isArray(value)) return value.map((child) => redactSensitiveValues(child, secretSet));
+  if (typeof value !== "object" || value === null) return value;
+  return Object.fromEntries(Object.entries(value).map(([name, child]) => [
+    name,
+    secretNamePattern.test(name)
+      ? "[REDACTED]"
+      : redactSensitiveValues(child, secretSet),
+  ]));
+}
+
 export function maskSecrets(value: Record<string, string>) {
   return Object.fromEntries(Object.keys(value).map((name) => [name, "********"]));
 }

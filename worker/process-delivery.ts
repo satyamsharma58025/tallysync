@@ -1,0 +1,254 @@
+import { and, eq } from "drizzle-orm";
+import {
+  auditEvents,
+  connections,
+  deliveries,
+  deliveryEvents,
+  extractedFields,
+  mappings,
+} from "../src/db/schema";
+import { withTenant } from "../src/db";
+import { connectorRegistry } from "../src/connectors";
+import { decryptConnectionSecrets } from "../src/connectors/tenant-key-store";
+import { redactSensitiveValues } from "../src/connectors/secrets";
+import { withConnectionDeliveryLimit } from "../src/queue/delivery-limits";
+import { jitteredExponentialDelay } from "../src/queue/delivery";
+import type { DeliveryJobData } from "../src/queue/delivery";
+
+const CIRCUIT_FAILURE_THRESHOLD = 5;
+const CIRCUIT_COOLDOWN_MS = 60_000;
+
+export class DeliveryCircuitOpenError extends Error {
+  constructor(readonly retryAt: Date) {
+    super(`Connector circuit is open until ${retryAt.toISOString()}.`);
+    this.name = "DeliveryCircuitOpenError";
+  }
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function redactMessage(message: string, secrets: string[]) {
+  return secrets.reduce((redacted, secret) => (
+    secret ? redacted.replaceAll(secret, "[REDACTED]") : redacted
+  ), message);
+}
+
+async function persistAttemptFailure(
+  job: { data: DeliveryJobData; attemptsMade: number; opts: { attempts?: number } },
+  error: unknown,
+  secrets: string[],
+  connectionId: string,
+  terminal = false,
+) {
+  const tenantId = job.data.tenantId;
+  const retryAtAttempt = job.attemptsMade + 1;
+  const finalAttempt = terminal || retryAtAttempt >= (job.opts.attempts ?? 1);
+  const retryAt = finalAttempt
+    ? null
+    : new Date(Date.now() + jitteredExponentialDelay(retryAtAttempt));
+  const isCircuitOpen = error instanceof DeliveryCircuitOpenError;
+  const code = error instanceof Error ? error.name.slice(0, 120) : "Error";
+  const message = redactMessage(
+    error instanceof Error ? error.message : "Connector delivery failed.",
+    secrets,
+  ).slice(0, 2_000);
+
+  await withTenant(tenantId, async (tx) => {
+    const [currentConnection] = await tx.select({
+      consecutiveFailures: connections.consecutiveFailures,
+    }).from(connections).where(eq(connections.id, connectionId)).limit(1);
+    if (!currentConnection) throw new Error("Delivery connection disappeared during processing.");
+
+    const nextFailureCount = isCircuitOpen
+      ? currentConnection.consecutiveFailures
+      : currentConnection.consecutiveFailures + 1;
+    const circuitOpenUntil = nextFailureCount >= CIRCUIT_FAILURE_THRESHOLD
+      ? new Date(Date.now() + CIRCUIT_COOLDOWN_MS)
+      : null;
+    const status = finalAttempt ? "dead" : "failed";
+    await tx.update(deliveries).set({
+      status,
+      attempts: retryAtAttempt,
+      errorCode: code,
+      errorMessage: message,
+      nextRetryAt: retryAt,
+      updatedAt: new Date(),
+    }).where(eq(deliveries.id, job.data.deliveryId));
+    if (!isCircuitOpen) {
+      await tx.update(connections).set({
+        consecutiveFailures: nextFailureCount,
+        circuitOpenUntil,
+        status: circuitOpenUntil ? "paused" : "active",
+      }).where(eq(connections.id, connectionId));
+    }
+    await tx.insert(deliveryEvents).values({
+      tenantId,
+      deliveryId: job.data.deliveryId,
+      attempt: retryAtAttempt,
+      status,
+      errorCode: code,
+      errorMessage: message,
+    });
+    await tx.insert(auditEvents).values({
+      tenantId,
+      action: finalAttempt ? "delivery.dead" : "delivery.failed",
+      entityType: "delivery",
+      entityId: job.data.deliveryId,
+      payload: { attempt: retryAtAttempt, errorCode: code, retryAt },
+    });
+  });
+}
+
+export async function processDelivery(
+  job: { data: DeliveryJobData; attemptsMade: number; opts: { attempts?: number } },
+  registry = connectorRegistry,
+) {
+  const { tenantId, deliveryId } = job.data;
+  const [delivery] = await withTenant(tenantId, (tx) =>
+    tx.select({
+      id: deliveries.id,
+      status: deliveries.status,
+      idempotencyKey: deliveries.idempotencyKey,
+      runId: deliveries.runId,
+      mappingVersion: deliveries.mappingVersion,
+      requestSnapshot: deliveries.requestSnapshot,
+      connectionId: connections.id,
+      connectorId: connections.connectorId,
+      config: connections.config,
+      encryptedSecrets: connections.encryptedSecrets,
+      maxConcurrent: connections.maxConcurrent,
+      rateLimitPerMinute: connections.rateLimitPerMinute,
+      consecutiveFailures: connections.consecutiveFailures,
+      circuitOpenUntil: connections.circuitOpenUntil,
+      mappingRules: mappings.rules,
+    }).from(deliveries)
+      .innerJoin(connections, and(
+        eq(connections.id, deliveries.connectionId),
+        eq(connections.tenantId, deliveries.tenantId),
+      ))
+      .innerJoin(mappings, and(
+        eq(mappings.id, deliveries.mappingId),
+        eq(mappings.tenantId, deliveries.tenantId),
+        eq(mappings.version, deliveries.mappingVersion),
+      ))
+      .where(and(
+        eq(deliveries.id, deliveryId),
+        eq(deliveries.tenantId, tenantId),
+      ))
+      .limit(1),
+  );
+  if (!delivery) throw new Error("Delivery job references unavailable tenant data.");
+  if (delivery.status === "delivered") return { status: "delivered", duplicate: true };
+  if (delivery.circuitOpenUntil && delivery.circuitOpenUntil > new Date()) {
+    const error = new DeliveryCircuitOpenError(delivery.circuitOpenUntil);
+    await persistAttemptFailure(job, error, [], delivery.connectionId);
+    throw error;
+  }
+
+  const connector = await registry.get(delivery.connectorId);
+  if (!isRecord(delivery.config)) throw new Error("Saved connector configuration is invalid.");
+  const secrets = await decryptConnectionSecrets(tenantId, delivery.connectionId, delivery.encryptedSecrets);
+  const configResult = connector.configSchema.safeParse({ ...delivery.config, ...secrets });
+  if (!configResult.success || !isRecord(configResult.data)) {
+    throw new Error("Saved connector configuration is invalid.");
+  }
+  const connectorConfig = configResult.data;
+  const fields = await withTenant(tenantId, (tx) =>
+    tx.select({ path: extractedFields.path, value: extractedFields.value })
+      .from(extractedFields)
+      .where(and(
+        eq(extractedFields.runId, delivery.runId),
+        eq(extractedFields.tenantId, tenantId),
+      )),
+  );
+  const payload = {
+    runId: delivery.runId,
+    mappingVersion: delivery.mappingVersion,
+    mappingRules: delivery.mappingRules,
+    fields: Object.fromEntries(fields.map((field) => [field.path, field.value])),
+  };
+  const attempt = job.attemptsMade + 1;
+  const requestSnapshot = redactSensitiveValues(payload, Object.values(secrets));
+
+  try {
+    await withTenant(tenantId, (tx) => tx.update(deliveries).set({
+      status: "sending",
+      attempts: attempt,
+      requestSnapshot,
+      errorCode: null,
+      errorMessage: null,
+      updatedAt: new Date(),
+    }).where(eq(deliveries.id, deliveryId)));
+
+    const result = await withConnectionDeliveryLimit(
+      tenantId,
+      delivery.connectionId,
+      {
+        maxConcurrent: delivery.maxConcurrent,
+        rateLimitPerMinute: delivery.rateLimitPerMinute,
+      },
+      () => connector.deliver(payload, connectorConfig, {
+        idempotencyKey: delivery.idempotencyKey,
+        tenantId,
+        attempt,
+      }),
+    );
+    const responseSnapshot = redactSensitiveValues(result.response, Object.values(secrets));
+    const isDelivered = result.status === "delivered";
+    const terminalFailure = !isDelivered && !result.retryable;
+    if (!isDelivered && !terminalFailure) {
+      throw new Error("Connector reported a retryable delivery failure.");
+    }
+    if (terminalFailure) {
+      const error = new Error("Connector rejected the delivery and will not retry.");
+      error.name = "NonRetryableDelivery";
+      await persistAttemptFailure(job, error, Object.values(secrets), delivery.connectionId, true);
+      return { status: "dead", duplicate: false };
+    }
+    const status = "delivered";
+    await withTenant(tenantId, async (tx) => {
+      await tx.update(deliveries).set({
+        status,
+        attempts: attempt,
+        responseSnapshot,
+        errorCode: null,
+        errorMessage: null,
+        nextRetryAt: null,
+        updatedAt: new Date(),
+      }).where(eq(deliveries.id, deliveryId));
+      await tx.update(connections).set({
+        consecutiveFailures: 0,
+        circuitOpenUntil: null,
+        status: "active",
+      }).where(eq(connections.id, delivery.connectionId));
+      await tx.insert(deliveryEvents).values({
+        tenantId,
+        deliveryId,
+        attempt,
+        status,
+        requestSnapshot,
+        responseSnapshot,
+        errorCode: null,
+        errorMessage: null,
+      });
+      await tx.insert(auditEvents).values({
+        tenantId,
+        action: isDelivered ? "delivery.delivered" : "delivery.dead",
+        entityType: "delivery",
+        entityId: deliveryId,
+        payload: { attempt, externalId: result.externalId },
+      });
+    });
+    return { status, duplicate: false };
+  } catch (error) {
+    const safeError = new Error(redactMessage(
+      error instanceof Error ? error.message : "Connector delivery failed.",
+      Object.values(secrets),
+    ));
+    safeError.name = error instanceof Error ? error.name : "DeliveryError";
+    await persistAttemptFailure(job, safeError, [], delivery.connectionId);
+    throw safeError;
+  }
+}
