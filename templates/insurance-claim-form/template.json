@@ -1,0 +1,104 @@
+{
+  "key": "insurance-claim-form",
+  "version": 1,
+  "title": "Insurance claim form",
+  "description": "Capture policy reference, claimant, incident details, dates and claimed amount.",
+  "functionGroup": "insurance",
+  "languages": [
+    "en"
+  ],
+  "schema": {
+    "type": "object",
+    "properties": {
+      "claim_number": {
+        "type": "string"
+      },
+      "policy_reference": {
+        "type": "string"
+      },
+      "claimant_name": {
+        "type": "string"
+      },
+      "incident_date": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "submission_date": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "incident_description": {
+        "type": "string"
+      },
+      "currency": {
+        "type": "string"
+      },
+      "claimed_amount": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "policy_reference",
+      "claimant_name",
+      "incident_date",
+      "incident_description"
+    ],
+    "additionalProperties": false
+  },
+  "fieldHints": {
+    "claim_number": "Claim identifier, if assigned.",
+    "policy_reference": "Policy identifier, masked where appropriate.",
+    "claimant_name": "Person or organization submitting the claim.",
+    "incident_date": "Date of the reported incident.",
+    "submission_date": "Date the claim was submitted.",
+    "incident_description": "Concise description of the incident.",
+    "currency": "Three-letter currency code, if specified.",
+    "claimed_amount": "Amount requested on the claim."
+  },
+  "validationRules": [
+    {
+      "type": "required",
+      "path": "policy_reference",
+      "severity": "error",
+      "message": "policy reference is required."
+    },
+    {
+      "type": "required",
+      "path": "claimant_name",
+      "severity": "error",
+      "message": "claimant name is required."
+    },
+    {
+      "type": "required",
+      "path": "incident_date",
+      "severity": "error",
+      "message": "incident date is required."
+    },
+    {
+      "type": "required",
+      "path": "incident_description",
+      "severity": "error",
+      "message": "incident description is required."
+    }
+  ],
+  "suggestedConnectors": [
+    "download",
+    "webhook",
+    "rest",
+    "email",
+    "google-sheets"
+  ],
+  "mappingPresets": [],
+  "sampleFile": "sample.json",
+  "expectedOutput": {
+    "policy_reference": "Synthetic policy reference 1",
+    "claimant_name": "Synthetic claimant name 1",
+    "incident_date": "2025-02-14",
+    "incident_description": "Synthetic incident description 1"
+  },
+  "accuracyBadge": {
+    "status": "verified",
+    "fieldF1": 1,
+    "source": "snapshot"
+  }
+}

@@ -1,0 +1,148 @@
+{
+  "key": "payslip",
+  "version": 1,
+  "title": "Payslip",
+  "description": "Capture employer, pay period, earnings, deductions and net pay.",
+  "functionGroup": "hr",
+  "languages": [
+    "en"
+  ],
+  "schema": {
+    "type": "object",
+    "properties": {
+      "employer_name": {
+        "type": "string"
+      },
+      "employee_name": {
+        "type": "string"
+      },
+      "employee_reference": {
+        "type": "string"
+      },
+      "period_start": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "period_end": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "currency": {
+        "type": "string"
+      },
+      "gross_pay": {
+        "type": "number"
+      },
+      "deductions": {
+        "type": "number"
+      },
+      "net_pay": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "employer_name",
+      "employee_name",
+      "employee_reference",
+      "period_start",
+      "period_end",
+      "currency",
+      "gross_pay",
+      "deductions",
+      "net_pay"
+    ],
+    "additionalProperties": false
+  },
+  "fieldHints": {
+    "employer_name": "Employer named on the payslip.",
+    "employee_name": "Employee name as printed.",
+    "employee_reference": "Employee identifier, masked where shown.",
+    "period_start": "Start of the pay period.",
+    "period_end": "End of the pay period.",
+    "currency": "Three-letter currency code.",
+    "gross_pay": "Total pay before deductions.",
+    "deductions": "Total deductions.",
+    "net_pay": "Pay after deductions."
+  },
+  "validationRules": [
+    {
+      "type": "required",
+      "path": "employer_name",
+      "severity": "error",
+      "message": "employer name is required."
+    },
+    {
+      "type": "required",
+      "path": "employee_name",
+      "severity": "error",
+      "message": "employee name is required."
+    },
+    {
+      "type": "required",
+      "path": "employee_reference",
+      "severity": "error",
+      "message": "employee reference is required."
+    },
+    {
+      "type": "required",
+      "path": "period_start",
+      "severity": "error",
+      "message": "period start is required."
+    },
+    {
+      "type": "required",
+      "path": "period_end",
+      "severity": "error",
+      "message": "period end is required."
+    },
+    {
+      "type": "required",
+      "path": "currency",
+      "severity": "error",
+      "message": "currency is required."
+    },
+    {
+      "type": "required",
+      "path": "gross_pay",
+      "severity": "error",
+      "message": "gross pay is required."
+    },
+    {
+      "type": "required",
+      "path": "deductions",
+      "severity": "error",
+      "message": "deductions is required."
+    },
+    {
+      "type": "required",
+      "path": "net_pay",
+      "severity": "error",
+      "message": "net pay is required."
+    }
+  ],
+  "suggestedConnectors": [
+    "download",
+    "webhook",
+    "rest",
+    "email",
+    "google-sheets"
+  ],
+  "mappingPresets": [],
+  "sampleFile": "sample.json",
+  "expectedOutput": {
+    "employer_name": "Synthetic employer name 1",
+    "employee_name": "Synthetic employee name 1",
+    "employee_reference": "Synthetic employee reference 1",
+    "period_start": "2025-02-14",
+    "period_end": "2025-02-14",
+    "currency": "USD",
+    "gross_pay": 125.5,
+    "deductions": 125.5,
+    "net_pay": 125.5
+  },
+  "accuracyBadge": {
+    "status": "verified",
+    "fieldF1": 1,
+    "source": "snapshot"
+  }
+}

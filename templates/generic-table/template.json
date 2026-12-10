@@ -1,0 +1,129 @@
+{
+  "key": "generic-table",
+  "version": 1,
+  "title": "Generic table",
+  "description": "Capture a document title, table headers, rows and optional total without assuming a business domain.",
+  "functionGroup": "general",
+  "languages": [
+    "en"
+  ],
+  "schema": {
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string",
+        "minLength": 1
+      },
+      "report_date": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "headers": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "minItems": 1
+      },
+      "rows": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "label": {
+              "type": "string"
+            },
+            "amount": {
+              "type": "number"
+            }
+          },
+          "additionalProperties": true
+        }
+      },
+      "total": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "title",
+      "headers",
+      "rows"
+    ],
+    "additionalProperties": false
+  },
+  "fieldHints": {
+    "title": "Heading that identifies the table or report.",
+    "report_date": "Date associated with the report, normalized as YYYY-MM-DD.",
+    "headers": "Column labels in their displayed order.",
+    "rows": "Table rows with their visible labels and values.",
+    "total": "Displayed aggregate total, if present."
+  },
+  "validationRules": [
+    {
+      "type": "required",
+      "path": "title",
+      "severity": "error",
+      "message": "Table title is required."
+    },
+    {
+      "type": "regex",
+      "path": "title",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9 ._()/-]{0,119}$",
+      "severity": "warning",
+      "message": "Table title contains unexpected characters."
+    },
+    {
+      "type": "date_range",
+      "path": "report_date",
+      "min": "1900-01-01",
+      "max": "today",
+      "severity": "warning",
+      "message": "Report date is outside the expected range."
+    },
+    {
+      "type": "sum",
+      "items_path": "rows",
+      "value_path": "amount",
+      "total_path": "total",
+      "tolerance": 0.02,
+      "severity": "warning",
+      "message": "Row amounts do not match the table total."
+    }
+  ],
+  "suggestedConnectors": [
+    "download",
+    "webhook",
+    "rest",
+    "email",
+    "google-sheets"
+  ],
+  "mappingPresets": [],
+  "sampleFile": "sample.json",
+  "expectedOutput": {
+    "title": "Quarterly Activity",
+    "report_date": "2025-06-30",
+    "headers": [
+      "Category",
+      "Count",
+      "Amount"
+    ],
+    "rows": [
+      {
+        "label": "Group A",
+        "count": 12,
+        "amount": 120
+      },
+      {
+        "label": "Group B",
+        "count": 8,
+        "amount": 80
+      }
+    ],
+    "total": 200
+  },
+  "accuracyBadge": {
+    "status": "verified",
+    "fieldF1": 1,
+    "source": "snapshot"
+  }
+}

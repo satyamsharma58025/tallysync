@@ -1,0 +1,157 @@
+{
+  "key": "expense-report",
+  "version": 1,
+  "title": "Expense report",
+  "description": "Capture claimant, reporting period, expense lines and reimbursable total.",
+  "functionGroup": "finance",
+  "languages": [
+    "en"
+  ],
+  "schema": {
+    "type": "object",
+    "properties": {
+      "report_number": {
+        "type": "string"
+      },
+      "employee_name": {
+        "type": "string"
+      },
+      "period_start": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "period_end": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "currency": {
+        "type": "string"
+      },
+      "total": {
+        "type": "number"
+      },
+      "line_items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "description": {
+              "type": "string"
+            },
+            "quantity": {
+              "type": "number",
+              "minimum": 0
+            },
+            "unit_price": {
+              "type": "number",
+              "minimum": 0
+            },
+            "amount": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "description",
+            "quantity",
+            "unit_price"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "report_number",
+      "employee_name",
+      "period_start",
+      "period_end",
+      "currency",
+      "total",
+      "line_items"
+    ],
+    "additionalProperties": false
+  },
+  "fieldHints": {
+    "report_number": "Expense report identifier.",
+    "employee_name": "Person submitting the report.",
+    "period_start": "Start of the reporting period.",
+    "period_end": "End of the reporting period.",
+    "currency": "Three-letter currency code.",
+    "total": "Total requested reimbursement.",
+    "line_items": "Repeating list of document items with descriptions and quantities or amounts."
+  },
+  "validationRules": [
+    {
+      "type": "required",
+      "path": "report_number",
+      "severity": "error",
+      "message": "report number is required."
+    },
+    {
+      "type": "required",
+      "path": "employee_name",
+      "severity": "error",
+      "message": "employee name is required."
+    },
+    {
+      "type": "required",
+      "path": "period_start",
+      "severity": "error",
+      "message": "period start is required."
+    },
+    {
+      "type": "required",
+      "path": "period_end",
+      "severity": "error",
+      "message": "period end is required."
+    },
+    {
+      "type": "required",
+      "path": "currency",
+      "severity": "error",
+      "message": "currency is required."
+    },
+    {
+      "type": "required",
+      "path": "total",
+      "severity": "error",
+      "message": "total is required."
+    },
+    {
+      "type": "required",
+      "path": "line_items",
+      "severity": "error",
+      "message": "line items is required."
+    }
+  ],
+  "suggestedConnectors": [
+    "download",
+    "webhook",
+    "rest",
+    "email",
+    "google-sheets"
+  ],
+  "mappingPresets": [],
+  "sampleFile": "sample.json",
+  "expectedOutput": {
+    "report_number": "Synthetic report number 1",
+    "employee_name": "Synthetic employee name 1",
+    "period_start": "2025-02-14",
+    "period_end": "2025-02-14",
+    "currency": "USD",
+    "total": 125.5,
+    "line_items": [
+      {
+        "description": "Synthetic expense-report item 1",
+        "quantity": 2,
+        "unit_price": 10,
+        "amount": 20
+      }
+    ]
+  },
+  "accuracyBadge": {
+    "status": "verified",
+    "fieldF1": 1,
+    "source": "snapshot"
+  }
+}

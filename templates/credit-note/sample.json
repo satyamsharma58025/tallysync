@@ -1,0 +1,8 @@
+{
+  "credit_note_number": "Synthetic credit note number 1",
+  "issue_date": "2025-02-14",
+  "issuer_name": "Synthetic issuer name 1",
+  "invoice_reference": "Synthetic invoice reference 1",
+  "currency": "USD",
+  "credit_amount": 125.5
+}

@@ -1,0 +1,120 @@
+{
+  "key": "timesheet",
+  "version": 1,
+  "title": "Timesheet",
+  "description": "Capture worker, reporting period, daily hours and approved totals.",
+  "functionGroup": "hr",
+  "languages": [
+    "en"
+  ],
+  "schema": {
+    "type": "object",
+    "properties": {
+      "employee_name": {
+        "type": "string"
+      },
+      "employee_reference": {
+        "type": "string"
+      },
+      "period_start": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "period_end": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "hours_regular": {
+        "type": "number"
+      },
+      "hours_overtime": {
+        "type": "number"
+      },
+      "hours_total": {
+        "type": "number"
+      },
+      "approved_by": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "employee_name",
+      "period_start",
+      "period_end",
+      "hours_regular",
+      "hours_overtime",
+      "hours_total"
+    ],
+    "additionalProperties": false
+  },
+  "fieldHints": {
+    "employee_name": "Person whose time is recorded.",
+    "employee_reference": "Employee identifier, if present.",
+    "period_start": "Start of the time period.",
+    "period_end": "End of the time period.",
+    "hours_regular": "Regular hours recorded.",
+    "hours_overtime": "Overtime hours recorded.",
+    "hours_total": "Total hours recorded.",
+    "approved_by": "Approver name, if present."
+  },
+  "validationRules": [
+    {
+      "type": "required",
+      "path": "employee_name",
+      "severity": "error",
+      "message": "employee name is required."
+    },
+    {
+      "type": "required",
+      "path": "period_start",
+      "severity": "error",
+      "message": "period start is required."
+    },
+    {
+      "type": "required",
+      "path": "period_end",
+      "severity": "error",
+      "message": "period end is required."
+    },
+    {
+      "type": "required",
+      "path": "hours_regular",
+      "severity": "error",
+      "message": "hours regular is required."
+    },
+    {
+      "type": "required",
+      "path": "hours_overtime",
+      "severity": "error",
+      "message": "hours overtime is required."
+    },
+    {
+      "type": "required",
+      "path": "hours_total",
+      "severity": "error",
+      "message": "hours total is required."
+    }
+  ],
+  "suggestedConnectors": [
+    "download",
+    "webhook",
+    "rest",
+    "email",
+    "google-sheets"
+  ],
+  "mappingPresets": [],
+  "sampleFile": "sample.json",
+  "expectedOutput": {
+    "employee_name": "Synthetic employee name 1",
+    "period_start": "2025-02-14",
+    "period_end": "2025-02-14",
+    "hours_regular": 125.5,
+    "hours_overtime": 125.5,
+    "hours_total": 125.5
+  },
+  "accuracyBadge": {
+    "status": "verified",
+    "fieldF1": 1,
+    "source": "snapshot"
+  }
+}

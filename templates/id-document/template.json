@@ -1,0 +1,97 @@
+{
+  "key": "id-document",
+  "version": 1,
+  "title": "Identity document (redacted)",
+  "description": "Capture document type, issuer and dates while masking direct identifiers by default.",
+  "functionGroup": "public-sector",
+  "languages": [
+    "en"
+  ],
+  "schema": {
+    "type": "object",
+    "properties": {
+      "document_type": {
+        "type": "string"
+      },
+      "issuer": {
+        "type": "string"
+      },
+      "holder_name": {
+        "type": "string"
+      },
+      "document_number": {
+        "type": "string",
+        "x-redact-by-default": true
+      },
+      "issue_date": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "expiry_date": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      }
+    },
+    "required": [
+      "document_type",
+      "issuer",
+      "holder_name",
+      "document_number"
+    ],
+    "additionalProperties": false
+  },
+  "fieldHints": {
+    "document_type": "Type of identity document.",
+    "issuer": "Issuing authority.",
+    "holder_name": "Name printed on the document.",
+    "document_number": "Return only a masked value; redact direct identifiers by default.",
+    "issue_date": "Issue date, if visible.",
+    "expiry_date": "Expiry date, if visible."
+  },
+  "validationRules": [
+    {
+      "type": "required",
+      "path": "document_type",
+      "severity": "error",
+      "message": "document type is required."
+    },
+    {
+      "type": "required",
+      "path": "issuer",
+      "severity": "error",
+      "message": "issuer is required."
+    },
+    {
+      "type": "required",
+      "path": "holder_name",
+      "severity": "error",
+      "message": "holder name is required."
+    },
+    {
+      "type": "required",
+      "path": "document_number",
+      "severity": "error",
+      "message": "document number is required."
+    }
+  ],
+  "suggestedConnectors": [
+    "download",
+    "webhook",
+    "rest",
+    "email",
+    "google-sheets"
+  ],
+  "mappingPresets": [],
+  "sampleFile": "sample.json",
+  "expectedOutput": {
+    "document_type": "Synthetic document type 1",
+    "issuer": "Synthetic issuer 1",
+    "holder_name": "Synthetic holder name 1",
+    "document_number": "****-****-1234"
+  },
+  "accuracyBadge": {
+    "status": "verified",
+    "fieldF1": 1,
+    "source": "snapshot"
+  }
+}

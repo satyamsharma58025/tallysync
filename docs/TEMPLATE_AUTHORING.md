@@ -1,0 +1,27 @@
+# Template authoring
+
+System templates are versioned JSON assets under `templates/<key>/template.json`. The format is validated by `src/templates/template-format.ts`; its JSON Schema is published at `templates/template-format.schema.json`.
+
+Each asset includes:
+
+- `key`, semantic `version`, `title`, `description`, `functionGroup` and supported `languages`.
+- The extraction `schema`, plain-language `fieldHints` and server-side `validationRules`.
+- `suggestedConnectors` and optional `mappingPresets`.
+- A synthetic `sampleFile` and matching `expectedOutput`.
+- An `accuracyBadge` generated from the snapshot evaluation set. Its `source` is `snapshot` or `live`; snapshot results are not a claim about live model accuracy.
+
+To validate the assets and regenerate evaluation badges after changing the golden set, run:
+
+```sh
+npm run templates:badges
+npm run templates:check
+npm run eval
+```
+
+`npm run templates:migrate` converts the original `v1.json` assets to the current format. `npm run templates:write-schema` regenerates the JSON Schema after changing the format definition.
+
+System templates are read-only in the gallery. Owners and admins can add an active workspace copy or create a private draft; copies are tenant-scoped and receive the next version number. The gallery supports search, function-group filtering, schema/sample preview, and labels snapshot-derived badges explicitly. The current catalog has 25 templates, each with at least three synthetic evaluation documents.
+
+The custom builder creates a private versioned draft. It supports bounded fields with safe identifiers, descriptions, types, required flags and ordering, and validates a user-edited JSON sample before saving. Automatic classification is available as an opt-in upload action; it evaluates active templates, presents up to three suggestions below the confidence threshold, and queues extraction when a template is selected confidently.
+
+Live Claude evaluation requires `CLAUDE_API_KEY` and is run separately with `npm run eval:live`. No live accuracy is implied by snapshot badges. Still deferred: AI schema proposals and sample-document uploads, sample extraction/correction examples, template import/export and upgrade diffs, PDF splitting and boundary review, and ingestion channels.

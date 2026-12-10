@@ -1,0 +1,120 @@
+{
+  "key": "bill-of-quantities",
+  "version": 1,
+  "title": "Bill of quantities",
+  "description": "Capture project reference, measurement rows, units, quantities and optional totals.",
+  "functionGroup": "logistics",
+  "languages": [
+    "en"
+  ],
+  "schema": {
+    "type": "object",
+    "properties": {
+      "project_name": {
+        "type": "string"
+      },
+      "document_number": {
+        "type": "string"
+      },
+      "issue_date": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "currency": {
+        "type": "string"
+      },
+      "total": {
+        "type": "number"
+      },
+      "line_items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "description": {
+              "type": "string"
+            },
+            "quantity": {
+              "type": "number",
+              "minimum": 0
+            },
+            "unit_price": {
+              "type": "number",
+              "minimum": 0
+            },
+            "amount": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "description",
+            "quantity",
+            "unit_price"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "project_name",
+      "document_number",
+      "line_items"
+    ],
+    "additionalProperties": false
+  },
+  "fieldHints": {
+    "project_name": "Project named in the document.",
+    "document_number": "Bill of quantities reference.",
+    "issue_date": "Issue date.",
+    "currency": "Three-letter currency code, if values are priced.",
+    "total": "Displayed total, if present.",
+    "line_items": "Repeating list of document items with descriptions and quantities or amounts."
+  },
+  "validationRules": [
+    {
+      "type": "required",
+      "path": "project_name",
+      "severity": "error",
+      "message": "project name is required."
+    },
+    {
+      "type": "required",
+      "path": "document_number",
+      "severity": "error",
+      "message": "document number is required."
+    },
+    {
+      "type": "required",
+      "path": "line_items",
+      "severity": "error",
+      "message": "line items is required."
+    }
+  ],
+  "suggestedConnectors": [
+    "download",
+    "webhook",
+    "rest",
+    "email",
+    "google-sheets"
+  ],
+  "mappingPresets": [],
+  "sampleFile": "sample.json",
+  "expectedOutput": {
+    "project_name": "Synthetic project name 1",
+    "document_number": "Synthetic document number 1",
+    "line_items": [
+      {
+        "description": "Synthetic bill-of-quantities item 1",
+        "quantity": 2,
+        "unit_price": 10,
+        "amount": 20
+      }
+    ]
+  },
+  "accuracyBadge": {
+    "status": "verified",
+    "fieldF1": 1,
+    "source": "snapshot"
+  }
+}

@@ -66,6 +66,11 @@ export interface ClassificationResult {
   usage: ProviderUsage;
 }
 
+export interface MultiClassificationResult {
+  suggestions: Array<{ templateId: string; confidence: number }>;
+  usage: ProviderUsage;
+}
+
 export interface ExtractionProvider {
   readonly name: string;
   readonly model: string;
@@ -73,6 +78,10 @@ export interface ExtractionProvider {
     document: PreprocessedDocument,
     template: ExtractionTemplate,
   ): Promise<ClassificationResult>;
+  classifyAmong?(
+    document: PreprocessedDocument,
+    templates: ExtractionTemplate[],
+  ): Promise<MultiClassificationResult>;
   extract(
     document: PreprocessedDocument,
     template: ExtractionTemplate,

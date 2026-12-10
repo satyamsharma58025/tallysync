@@ -1,0 +1,99 @@
+{
+  "key": "admission-form",
+  "version": 1,
+  "title": "Admission form",
+  "description": "Capture applicant, program, submission date and requested term.",
+  "functionGroup": "education",
+  "languages": [
+    "en"
+  ],
+  "schema": {
+    "type": "object",
+    "properties": {
+      "institution_name": {
+        "type": "string"
+      },
+      "applicant_name": {
+        "type": "string"
+      },
+      "application_reference": {
+        "type": "string"
+      },
+      "program": {
+        "type": "string"
+      },
+      "submission_date": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "requested_start_term": {
+        "type": "string"
+      },
+      "contact_email": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "institution_name",
+      "applicant_name",
+      "program",
+      "requested_start_term"
+    ],
+    "additionalProperties": false
+  },
+  "fieldHints": {
+    "institution_name": "Institution receiving the application.",
+    "applicant_name": "Applicant name.",
+    "application_reference": "Application identifier, if present.",
+    "program": "Program or course requested.",
+    "submission_date": "Date the form was submitted.",
+    "requested_start_term": "Requested intake or start term.",
+    "contact_email": "Applicant contact email, if present."
+  },
+  "validationRules": [
+    {
+      "type": "required",
+      "path": "institution_name",
+      "severity": "error",
+      "message": "institution name is required."
+    },
+    {
+      "type": "required",
+      "path": "applicant_name",
+      "severity": "error",
+      "message": "applicant name is required."
+    },
+    {
+      "type": "required",
+      "path": "program",
+      "severity": "error",
+      "message": "program is required."
+    },
+    {
+      "type": "required",
+      "path": "requested_start_term",
+      "severity": "error",
+      "message": "requested start term is required."
+    }
+  ],
+  "suggestedConnectors": [
+    "download",
+    "webhook",
+    "rest",
+    "email",
+    "google-sheets"
+  ],
+  "mappingPresets": [],
+  "sampleFile": "sample.json",
+  "expectedOutput": {
+    "institution_name": "Synthetic institution name 1",
+    "applicant_name": "Synthetic applicant name 1",
+    "program": "Synthetic program 1",
+    "requested_start_term": "Synthetic requested start term 1"
+  },
+  "accuracyBadge": {
+    "status": "verified",
+    "fieldF1": 1,
+    "source": "snapshot"
+  }
+}

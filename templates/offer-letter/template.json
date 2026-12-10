@@ -1,0 +1,109 @@
+{
+  "key": "offer-letter",
+  "version": 1,
+  "title": "Offer letter",
+  "description": "Capture employer, candidate, role, start date and stated compensation terms.",
+  "functionGroup": "hr",
+  "languages": [
+    "en"
+  ],
+  "schema": {
+    "type": "object",
+    "properties": {
+      "employer_name": {
+        "type": "string"
+      },
+      "candidate_name": {
+        "type": "string"
+      },
+      "job_title": {
+        "type": "string"
+      },
+      "issue_date": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "start_date": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "compensation": {
+        "type": "string"
+      },
+      "response_deadline": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      }
+    },
+    "required": [
+      "employer_name",
+      "candidate_name",
+      "job_title",
+      "issue_date",
+      "start_date"
+    ],
+    "additionalProperties": false
+  },
+  "fieldHints": {
+    "employer_name": "Organization making the offer.",
+    "candidate_name": "Person receiving the offer.",
+    "job_title": "Position offered.",
+    "issue_date": "Date the offer was made.",
+    "start_date": "Proposed employment start date.",
+    "compensation": "Compensation terms as stated.",
+    "response_deadline": "Date by which a response is requested."
+  },
+  "validationRules": [
+    {
+      "type": "required",
+      "path": "employer_name",
+      "severity": "error",
+      "message": "employer name is required."
+    },
+    {
+      "type": "required",
+      "path": "candidate_name",
+      "severity": "error",
+      "message": "candidate name is required."
+    },
+    {
+      "type": "required",
+      "path": "job_title",
+      "severity": "error",
+      "message": "job title is required."
+    },
+    {
+      "type": "required",
+      "path": "issue_date",
+      "severity": "error",
+      "message": "issue date is required."
+    },
+    {
+      "type": "required",
+      "path": "start_date",
+      "severity": "error",
+      "message": "start date is required."
+    }
+  ],
+  "suggestedConnectors": [
+    "download",
+    "webhook",
+    "rest",
+    "email",
+    "google-sheets"
+  ],
+  "mappingPresets": [],
+  "sampleFile": "sample.json",
+  "expectedOutput": {
+    "employer_name": "Synthetic employer name 1",
+    "candidate_name": "Synthetic candidate name 1",
+    "job_title": "Synthetic job title 1",
+    "issue_date": "2025-02-14",
+    "start_date": "2025-02-14"
+  },
+  "accuracyBadge": {
+    "status": "verified",
+    "fieldF1": 1,
+    "source": "snapshot"
+  }
+}

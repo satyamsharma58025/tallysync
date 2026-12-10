@@ -1,0 +1,15 @@
+{
+  "packing_list_number": "Synthetic packing list number 1",
+  "issue_date": "2025-02-14",
+  "shipper_name": "Synthetic shipper name 1",
+  "consignee_name": "Synthetic consignee name 1",
+  "package_count": 125.5,
+  "line_items": [
+    {
+      "description": "Synthetic packing-list item 1",
+      "quantity": 2,
+      "unit_price": 10,
+      "amount": 20
+    }
+  ]
+}

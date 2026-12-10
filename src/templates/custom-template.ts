@@ -1,0 +1,56 @@
+import { z } from "zod";
+import { templateFunctionGroups } from "./template-format";
+
+const plainText = z.string().trim().refine((value) =>
+  !/[<>`\u0000-\u001f]/.test(value)
+  && !/(ignore\s+(all\s+)?previous\s+instructions|system\s+prompt|instructions?:)/i.test(value),
+);
+
+export const customTemplateFieldSchema = z.object({
+  key: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/),
+  type: z.enum(["string", "number", "integer", "boolean", "date"]),
+  description: plainText.max(300),
+  required: z.boolean(),
+}).strict();
+
+export const customTemplateRequestSchema = z.object({
+  title: z.string().trim().min(1).max(120),
+  description: plainText.min(1).max(500),
+  functionGroup: z.enum(templateFunctionGroups),
+  fields: z.array(customTemplateFieldSchema).min(1).max(100),
+}).strict().refine((input) =>
+  new Set(input.fields.map((field) => field.key)).size === input.fields.length,
+  { message: "Field names must be unique.", path: ["fields"] },
+);
+
+export type CustomTemplateField = z.infer<typeof customTemplateFieldSchema>;
+
+export function validateCustomTemplateSample(sample: unknown, fields: readonly CustomTemplateField[]) {
+  if (!sample || typeof sample !== "object" || Array.isArray(sample)) {
+    return "Sample must be a JSON object.";
+  }
+  const record = sample as Record<string, unknown>;
+  for (const field of fields) {
+    const value = record[field.key];
+    if (field.required && (value === undefined || value === null || value === "")) {
+      return `Required field "${field.key}" is missing.`;
+    }
+    if (value === undefined || value === null || value === "") continue;
+    if ((field.type === "number" || field.type === "integer") && typeof value !== "number") {
+      return `"${field.key}" must be a number.`;
+    }
+    if (field.type === "integer" && typeof value === "number" && !Number.isInteger(value)) {
+      return `"${field.key}" must be an integer.`;
+    }
+    if (field.type === "boolean" && typeof value !== "boolean") {
+      return `"${field.key}" must be true or false.`;
+    }
+    if ((field.type === "string" || field.type === "date") && typeof value !== "string") {
+      return `"${field.key}" must be text.`;
+    }
+    if (field.type === "date" && typeof value === "string" && !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+      return `"${field.key}" must use YYYY-MM-DD format.`;
+    }
+  }
+  return "";
+}

@@ -1,0 +1,11 @@
+{
+  "employer_name": "Synthetic employer name 1",
+  "employee_name": "Synthetic employee name 1",
+  "employee_reference": "Synthetic employee reference 1",
+  "period_start": "2025-02-14",
+  "period_end": "2025-02-14",
+  "currency": "USD",
+  "gross_pay": 125.5,
+  "deductions": 125.5,
+  "net_pay": 125.5
+}

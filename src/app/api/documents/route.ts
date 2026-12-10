@@ -15,6 +15,7 @@ const documentStatuses = [
   "uploaded",
   "queued",
   "processing",
+  "needs_template",
   "extracted",
   "needs_review",
   "approved",

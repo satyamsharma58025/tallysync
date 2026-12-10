@@ -1,0 +1,9 @@
+{
+  "provider_name": "Synthetic provider name 1",
+  "patient_name": "Synthetic patient name 1",
+  "patient_reference": "Synthetic patient reference 1",
+  "service_date": "2025-02-14",
+  "bill_number": "Synthetic bill number 1",
+  "currency": "USD",
+  "amount_due": 125.5
+}

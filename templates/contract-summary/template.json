@@ -1,0 +1,84 @@
+{
+  "key": "contract-summary",
+  "version": 1,
+  "title": "Contract summary",
+  "description": "Capture parties, dates, renewal terms and obligations stated in an agreement.",
+  "functionGroup": "legal",
+  "languages": [
+    "en"
+  ],
+  "schema": {
+    "type": "object",
+    "properties": {
+      "title": {
+        "type": "string"
+      },
+      "parties": {
+        "type": "string"
+      },
+      "effective_date": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "end_date": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "renewal_terms": {
+        "type": "string"
+      },
+      "obligations": {
+        "type": "string"
+      },
+      "governing_law": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "title",
+      "parties"
+    ],
+    "additionalProperties": false
+  },
+  "fieldHints": {
+    "title": "Agreement title.",
+    "parties": "Named parties and their stated roles.",
+    "effective_date": "Effective date.",
+    "end_date": "End date, if specified.",
+    "renewal_terms": "Summary of renewal language.",
+    "obligations": "Concise list of material obligations.",
+    "governing_law": "Governing law clause, if specified."
+  },
+  "validationRules": [
+    {
+      "type": "required",
+      "path": "title",
+      "severity": "error",
+      "message": "title is required."
+    },
+    {
+      "type": "required",
+      "path": "parties",
+      "severity": "error",
+      "message": "parties is required."
+    }
+  ],
+  "suggestedConnectors": [
+    "download",
+    "webhook",
+    "rest",
+    "email",
+    "google-sheets"
+  ],
+  "mappingPresets": [],
+  "sampleFile": "sample.json",
+  "expectedOutput": {
+    "title": "Synthetic title 1",
+    "parties": "Synthetic parties 1"
+  },
+  "accuracyBadge": {
+    "status": "verified",
+    "fieldF1": 1,
+    "source": "snapshot"
+  }
+}

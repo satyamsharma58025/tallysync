@@ -1,0 +1,112 @@
+{
+  "key": "lease-agreement",
+  "version": 1,
+  "title": "Lease agreement",
+  "description": "Capture parties, premises, lease dates, payment terms and renewal language.",
+  "functionGroup": "real-estate",
+  "languages": [
+    "en"
+  ],
+  "schema": {
+    "type": "object",
+    "properties": {
+      "landlord_name": {
+        "type": "string"
+      },
+      "tenant_name": {
+        "type": "string"
+      },
+      "premises": {
+        "type": "string"
+      },
+      "lease_start": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "lease_end": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "rent_amount": {
+        "type": "number"
+      },
+      "currency": {
+        "type": "string"
+      },
+      "renewal_terms": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "landlord_name",
+      "tenant_name",
+      "premises",
+      "lease_start",
+      "rent_amount"
+    ],
+    "additionalProperties": false
+  },
+  "fieldHints": {
+    "landlord_name": "Named landlord or lessor.",
+    "tenant_name": "Named tenant or lessee.",
+    "premises": "Address or description of the leased premises.",
+    "lease_start": "Lease start date.",
+    "lease_end": "Lease end date, if specified.",
+    "rent_amount": "Periodic rent amount.",
+    "currency": "Three-letter currency code, if specified.",
+    "renewal_terms": "Renewal or extension terms."
+  },
+  "validationRules": [
+    {
+      "type": "required",
+      "path": "landlord_name",
+      "severity": "error",
+      "message": "landlord name is required."
+    },
+    {
+      "type": "required",
+      "path": "tenant_name",
+      "severity": "error",
+      "message": "tenant name is required."
+    },
+    {
+      "type": "required",
+      "path": "premises",
+      "severity": "error",
+      "message": "premises is required."
+    },
+    {
+      "type": "required",
+      "path": "lease_start",
+      "severity": "error",
+      "message": "lease start is required."
+    },
+    {
+      "type": "required",
+      "path": "rent_amount",
+      "severity": "error",
+      "message": "rent amount is required."
+    }
+  ],
+  "suggestedConnectors": [
+    "download",
+    "webhook",
+    "rest",
+    "email",
+    "google-sheets"
+  ],
+  "mappingPresets": [],
+  "sampleFile": "sample.json",
+  "expectedOutput": {
+    "landlord_name": "Synthetic landlord name 1",
+    "tenant_name": "Synthetic tenant name 1",
+    "premises": "Synthetic premises 1",
+    "lease_start": "2025-02-14",
+    "rent_amount": 125.5
+  },
+  "accuracyBadge": {
+    "status": "verified",
+    "fieldF1": 1,
+    "source": "snapshot"
+  }
+}

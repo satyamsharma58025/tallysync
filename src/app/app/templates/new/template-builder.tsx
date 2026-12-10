@@ -1,0 +1,140 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { templateFunctionGroups } from "@/templates/template-format";
+import { validateCustomTemplateSample, type CustomTemplateField } from "@/templates/custom-template";
+
+type Field = CustomTemplateField;
+type FieldType = Field["type"];
+type Group = (typeof templateFunctionGroups)[number];
+
+const initialField: Field = { key: "document_number", type: "string", description: "", required: true };
+
+function normalizedKey(value: string) {
+  return value.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 64);
+}
+
+export function CustomTemplateBuilder() {
+  const router = useRouter();
+  const [title, setTitle] = useState("");
+  const [description, setDescription] = useState("");
+  const [group, setGroup] = useState<Group>("general");
+  const [fields, setFields] = useState<Field[]>([{ ...initialField }]);
+  const [sample, setSample] = useState("{\n  \"document_number\": \"SYN-001\"\n}");
+  const [sampleError, setSampleError] = useState("");
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const [pending, setPending] = useState(false);
+
+  function updateField(index: number, patch: Partial<Field>) {
+    setFields((current) => current.map((field, position) =>
+      position === index ? { ...field, ...patch } : field));
+  }
+
+  function moveField(index: number, direction: -1 | 1) {
+    setFields((current) => {
+      const target = index + direction;
+      if (target < 0 || target >= current.length) return current;
+      const reordered = [...current];
+      const currentField = reordered[index];
+      const targetField = reordered[target];
+      if (!currentField || !targetField) return current;
+      reordered[index] = targetField;
+      reordered[target] = currentField;
+      return reordered;
+    });
+  }
+
+  function testSample() {
+    try {
+      const result = validateCustomTemplateSample(JSON.parse(sample) as unknown, fields);
+      setSampleError(result);
+      setMessage(result ? "" : "Sample matches the required fields and types.");
+      return !result;
+    } catch {
+      setSampleError("Sample must contain valid JSON.");
+      setMessage("");
+      return false;
+    }
+  }
+
+  async function save() {
+    setError("");
+    setMessage("");
+    if (!testSample()) return;
+    setPending(true);
+    try {
+      const response = await fetch("/api/templates", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ title, description, functionGroup: group, fields }),
+      });
+      const result = await response.json() as { key?: string; version?: number; error?: string };
+      if (!response.ok) throw new Error(result.error ?? "Unable to save template.");
+      setMessage(`${result.key} v${result.version} saved as a private draft.`);
+      router.push("/app/templates");
+      router.refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to save template.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <section className="custom-template-builder">
+      <div className="custom-template-fields">
+        <label>Template name<input value={title} maxLength={120} onChange={(event) => setTitle(event.target.value)} /></label>
+        <label>Description<textarea value={description} maxLength={500} onChange={(event) => setDescription(event.target.value)} /></label>
+        <label>Function group
+          <select value={group} onChange={(event) => setGroup(event.target.value as Group)}>
+            {templateFunctionGroups.map((item) => <option key={item} value={item}>{item}</option>)}
+          </select>
+        </label>
+        <div className="custom-template-field-list">
+          <h2>Fields</h2>
+          {fields.map((field, index) => (
+            <fieldset key={index}>
+              <legend>Field {index + 1}</legend>
+              <label>Field name
+                <input value={field.key} maxLength={64} onChange={(event) => updateField(index, { key: normalizedKey(event.target.value) })} />
+              </label>
+              <label>Type
+                <select value={field.type} onChange={(event) => updateField(index, { type: event.target.value as FieldType })}>
+                  {(["string", "number", "integer", "boolean", "date"] as const).map((type) =>
+                    <option key={type} value={type}>{type}</option>)}
+                </select>
+              </label>
+              <label>Description
+                <input value={field.description} maxLength={300} onChange={(event) => updateField(index, { description: event.target.value })} />
+              </label>
+              <label className="custom-template-required">
+                <input type="checkbox" checked={field.required} onChange={(event) => updateField(index, { required: event.target.checked })} />
+                Required
+              </label>
+              <div className="custom-template-order">
+                <button type="button" className="filter-reset" disabled={index === 0} onClick={() => moveField(index, -1)}>Move up</button>
+                <button type="button" className="filter-reset" disabled={index === fields.length - 1} onClick={() => moveField(index, 1)}>Move down</button>
+              </div>
+              {fields.length > 1 && <button type="button" className="filter-reset" onClick={() => setFields((current) => current.filter((_, position) => position !== index))}>Remove field</button>}
+            </fieldset>
+          ))}
+          <button type="button" className="filter-reset" disabled={fields.length >= 100} onClick={() => setFields((current) => [...current, { ...initialField, key: `field_${current.length + 1}` }])}>Add field</button>
+        </div>
+      </div>
+      <div className="custom-template-sample">
+        <h2>Test with sample JSON</h2>
+        <p>Correct your example values here. Saving creates a private, versioned draft.</p>
+        <textarea aria-label="Sample JSON" value={sample} onChange={(event) => setSample(event.target.value)} />
+        <button type="button" className="filter-reset" onClick={testSample}>Validate sample</button>
+        {sampleError && <p className="mapping-error" role="alert">{sampleError}</p>}
+        {message && <p className="lookup-message" role="status">{message}</p>}
+        {error && <p className="mapping-error" role="alert">{error}</p>}
+        <button type="button" className="app-primary" disabled={pending} onClick={() => void save()}>
+          {pending ? "Saving…" : "Save private template"}
+        </button>
+      </div>
+    </section>
+  );
+}

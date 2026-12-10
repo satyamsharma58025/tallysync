@@ -1,0 +1,10 @@
+{
+  "provider_name": "Synthetic provider name 1",
+  "account_reference": "Synthetic account reference 1",
+  "service_address": "Synthetic service address 1",
+  "period_start": "2025-02-14",
+  "period_end": "2025-02-14",
+  "usage": "Synthetic usage 1",
+  "currency": "USD",
+  "amount_due": 125.5
+}

@@ -7,6 +7,7 @@ import { executeExtraction } from "../src/extraction/pipeline";
 import { scoreEvaluation } from "./score";
 import { ClaudeExtractionProvider } from "../src/extraction/providers/claude";
 import type { ExtractionTemplate } from "../src/extraction/types";
+import { templateFormatSchema } from "../src/templates/template-format";
 
 const pageSchema = z.object({
   text: z.string().min(1),
@@ -14,20 +15,15 @@ const pageSchema = z.object({
 });
 const goldenSchema = z.array(z.object({
   id: z.string().min(1),
+  template: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).optional(),
   document: z.string().min(1).optional(),
   pages: z.array(pageSchema).min(1).optional(),
   expected: z.unknown(),
 }).refine((item) => item.document !== undefined || item.pages !== undefined));
-const templateSchema = z.object({
-  key: z.string(),
-  version: z.number().int().positive(),
-  schema: z.record(z.string(), z.unknown()),
-  rules: z.unknown(),
-});
-
 type GoldenCase = z.infer<typeof goldenSchema>[number];
 
-function templateKey(id: string) {
+function templateKey(id: string, explicitKey?: string) {
+  if (explicitKey) return explicitKey;
   if (id.startsWith("invoice-")) return "invoice";
   if (id.startsWith("receipt-")) return "receipt";
   if (id.startsWith("generic-")) return "generic-table";
@@ -105,14 +101,14 @@ async function documentInput(testCase: GoldenCase) {
 }
 
 async function loadTemplate(key: string): Promise<ExtractionTemplate> {
-  const source = JSON.parse(await readFile(join(process.cwd(), "templates", key, "v1.json"), "utf8")) as unknown;
-  const parsed = templateSchema.parse(source);
+  const source = JSON.parse(await readFile(join(process.cwd(), "templates", key, "template.json"), "utf8")) as unknown;
+  const parsed = templateFormatSchema.parse(source);
   return {
     id: `eval-${parsed.key}-v${parsed.version}`,
     key: parsed.key,
     version: parsed.version,
     jsonSchema: parsed.schema,
-    rules: parsed.rules,
+    rules: parsed.validationRules,
   };
 }
 
@@ -132,7 +128,7 @@ async function main() {
   const provider = new ClaudeExtractionProvider();
   const predictions: Array<{ id: string; template: string; result: unknown; issues: unknown[]; inputTokens: number; outputTokens: number }> = [];
   for (const testCase of cases) {
-    const key = templateKey(testCase.id);
+    const key = templateKey(testCase.id, testCase.template);
     const template = await loadTemplate(key);
     const result = await executeExtraction(await documentInput(testCase), template, provider);
     predictions.push({
@@ -148,7 +144,7 @@ async function main() {
 
   const resultRows = predictions.map(({ id, result }) => ({ id, result }));
   const byTemplate = [...new Set(predictions.map((item) => item.template))].map((template) => {
-    const selected = cases.filter((item) => templateKey(item.id) === template);
+    const selected = cases.filter((item) => templateKey(item.id, item.template) === template);
     return {
       template,
       documents: selected.length,

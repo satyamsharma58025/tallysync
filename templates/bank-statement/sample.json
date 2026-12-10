@@ -1,0 +1,10 @@
+{
+  "institution_name": "Synthetic institution name 1",
+  "account_holder": "Synthetic account holder 1",
+  "account_reference": "Synthetic account reference 1",
+  "period_start": "2025-02-14",
+  "period_end": "2025-02-14",
+  "currency": "USD",
+  "opening_balance": 125.5,
+  "closing_balance": 125.5
+}

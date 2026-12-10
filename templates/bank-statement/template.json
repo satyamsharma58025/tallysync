@@ -1,0 +1,136 @@
+{
+  "key": "bank-statement",
+  "version": 1,
+  "title": "Bank statement",
+  "description": "Capture account and statement period with transaction rows and opening and closing balances.",
+  "functionGroup": "finance",
+  "languages": [
+    "en"
+  ],
+  "schema": {
+    "type": "object",
+    "properties": {
+      "institution_name": {
+        "type": "string"
+      },
+      "account_holder": {
+        "type": "string"
+      },
+      "account_reference": {
+        "type": "string"
+      },
+      "period_start": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "period_end": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "currency": {
+        "type": "string"
+      },
+      "opening_balance": {
+        "type": "number"
+      },
+      "closing_balance": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "institution_name",
+      "account_holder",
+      "account_reference",
+      "period_start",
+      "period_end",
+      "currency",
+      "opening_balance",
+      "closing_balance"
+    ],
+    "additionalProperties": false
+  },
+  "fieldHints": {
+    "institution_name": "Financial institution named on the statement.",
+    "account_holder": "Account holder name.",
+    "account_reference": "Account number or reference, masked where shown.",
+    "period_start": "First date covered by the statement.",
+    "period_end": "Last date covered by the statement.",
+    "currency": "Three-letter currency code.",
+    "opening_balance": "Balance at the beginning of the period.",
+    "closing_balance": "Balance at the end of the period."
+  },
+  "validationRules": [
+    {
+      "type": "required",
+      "path": "institution_name",
+      "severity": "error",
+      "message": "institution name is required."
+    },
+    {
+      "type": "required",
+      "path": "account_holder",
+      "severity": "error",
+      "message": "account holder is required."
+    },
+    {
+      "type": "required",
+      "path": "account_reference",
+      "severity": "error",
+      "message": "account reference is required."
+    },
+    {
+      "type": "required",
+      "path": "period_start",
+      "severity": "error",
+      "message": "period start is required."
+    },
+    {
+      "type": "required",
+      "path": "period_end",
+      "severity": "error",
+      "message": "period end is required."
+    },
+    {
+      "type": "required",
+      "path": "currency",
+      "severity": "error",
+      "message": "currency is required."
+    },
+    {
+      "type": "required",
+      "path": "opening_balance",
+      "severity": "error",
+      "message": "opening balance is required."
+    },
+    {
+      "type": "required",
+      "path": "closing_balance",
+      "severity": "error",
+      "message": "closing balance is required."
+    }
+  ],
+  "suggestedConnectors": [
+    "download",
+    "webhook",
+    "rest",
+    "email",
+    "google-sheets"
+  ],
+  "mappingPresets": [],
+  "sampleFile": "sample.json",
+  "expectedOutput": {
+    "institution_name": "Synthetic institution name 1",
+    "account_holder": "Synthetic account holder 1",
+    "account_reference": "Synthetic account reference 1",
+    "period_start": "2025-02-14",
+    "period_end": "2025-02-14",
+    "currency": "USD",
+    "opening_balance": 125.5,
+    "closing_balance": 125.5
+  },
+  "accuracyBadge": {
+    "status": "verified",
+    "fieldF1": 1,
+    "source": "snapshot"
+  }
+}

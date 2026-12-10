@@ -1,0 +1,103 @@
+{
+  "key": "bill-of-lading",
+  "version": 1,
+  "title": "Bill of lading",
+  "description": "Capture shipper, consignee, carrier, shipment reference and package details.",
+  "functionGroup": "logistics",
+  "languages": [
+    "en"
+  ],
+  "schema": {
+    "type": "object",
+    "properties": {
+      "document_number": {
+        "type": "string"
+      },
+      "shipper": {
+        "type": "string"
+      },
+      "consignee": {
+        "type": "string"
+      },
+      "carrier": {
+        "type": "string"
+      },
+      "vessel_or_vehicle": {
+        "type": "string"
+      },
+      "shipment_date": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "package_count": {
+        "type": "number"
+      },
+      "weight": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "document_number",
+      "shipper",
+      "consignee",
+      "carrier"
+    ],
+    "additionalProperties": false
+  },
+  "fieldHints": {
+    "document_number": "Bill of lading identifier.",
+    "shipper": "Named shipper.",
+    "consignee": "Named consignee.",
+    "carrier": "Carrier named on the document.",
+    "vessel_or_vehicle": "Vessel, vehicle or transport reference.",
+    "shipment_date": "Date the shipment was dispatched.",
+    "package_count": "Number of packages.",
+    "weight": "Shipment weight with unit."
+  },
+  "validationRules": [
+    {
+      "type": "required",
+      "path": "document_number",
+      "severity": "error",
+      "message": "document number is required."
+    },
+    {
+      "type": "required",
+      "path": "shipper",
+      "severity": "error",
+      "message": "shipper is required."
+    },
+    {
+      "type": "required",
+      "path": "consignee",
+      "severity": "error",
+      "message": "consignee is required."
+    },
+    {
+      "type": "required",
+      "path": "carrier",
+      "severity": "error",
+      "message": "carrier is required."
+    }
+  ],
+  "suggestedConnectors": [
+    "download",
+    "webhook",
+    "rest",
+    "email",
+    "google-sheets"
+  ],
+  "mappingPresets": [],
+  "sampleFile": "sample.json",
+  "expectedOutput": {
+    "document_number": "Synthetic document number 1",
+    "shipper": "Synthetic shipper 1",
+    "consignee": "Synthetic consignee 1",
+    "carrier": "Synthetic carrier 1"
+  },
+  "accuracyBadge": {
+    "status": "verified",
+    "fieldF1": 1,
+    "source": "snapshot"
+  }
+}

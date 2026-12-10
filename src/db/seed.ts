@@ -1,22 +1,14 @@
 import "dotenv/config";
 import { randomUUID } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { z } from "zod";
 import { getDatabase } from "./index";
 import * as schema from "./schema";
 import { tenants, templates } from "./schema";
 import { withTenant } from "./index";
-
-const templateAssetSchema = z.object({
-  key: z.string().min(1),
-  version: z.number().int().positive(),
-  schema: z.record(z.string(), z.unknown()),
-  rules: z.array(z.unknown()),
-});
-const templateKeys = ["invoice", "receipt", "generic-table"] as const;
+import { templateFormatSchema } from "../templates/template-format";
 
 async function seed() {
   const db = getDatabase();
@@ -34,16 +26,19 @@ async function seed() {
     await withTenant(seedTenant.id, async (tx) => {
       await tx.insert(tenants).values(seedTenant).onConflictDoNothing();
     });
-    for (const key of templateKeys) {
-      const source = await readFile(join(process.cwd(), "templates", key, "v1.json"), "utf8");
-      const parsed = templateAssetSchema.parse(JSON.parse(source) as unknown);
+    const templateDirectory = join(process.cwd(), "templates");
+    const templateEntries = await readdir(templateDirectory, { withFileTypes: true });
+    for (const entry of templateEntries.filter((candidate) => candidate.isDirectory())) {
+      const key = entry.name;
+      const source = await readFile(join(process.cwd(), "templates", key, "template.json"), "utf8");
+      const parsed = templateFormatSchema.parse(JSON.parse(source) as unknown);
       await adminDb.insert(templates).values({
         id: randomUUID(),
         tenantId: null,
         key: parsed.key,
         version: parsed.version,
         jsonSchema: parsed.schema,
-        rules: parsed.rules,
+        rules: parsed.validationRules,
         status: "active",
       }).onConflictDoNothing();
     }

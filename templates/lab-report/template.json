@@ -1,0 +1,112 @@
+{
+  "key": "lab-report",
+  "version": 1,
+  "title": "Lab report",
+  "description": "Capture provider, report and collection dates, masked patient reference and test results.",
+  "functionGroup": "healthcare",
+  "languages": [
+    "en"
+  ],
+  "schema": {
+    "type": "object",
+    "properties": {
+      "laboratory_name": {
+        "type": "string"
+      },
+      "patient_name": {
+        "type": "string"
+      },
+      "patient_reference": {
+        "type": "string"
+      },
+      "collection_date": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "report_date": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "tests": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "laboratory_name",
+      "patient_name",
+      "patient_reference",
+      "collection_date",
+      "report_date",
+      "tests"
+    ],
+    "additionalProperties": false
+  },
+  "fieldHints": {
+    "laboratory_name": "Laboratory or provider named on the report.",
+    "patient_name": "Patient name as printed.",
+    "patient_reference": "Patient identifier, masked by default.",
+    "collection_date": "Specimen collection date.",
+    "report_date": "Report issue date.",
+    "tests": "Test names, reported values, units and reference ranges."
+  },
+  "validationRules": [
+    {
+      "type": "required",
+      "path": "laboratory_name",
+      "severity": "error",
+      "message": "laboratory name is required."
+    },
+    {
+      "type": "required",
+      "path": "patient_name",
+      "severity": "error",
+      "message": "patient name is required."
+    },
+    {
+      "type": "required",
+      "path": "patient_reference",
+      "severity": "error",
+      "message": "patient reference is required."
+    },
+    {
+      "type": "required",
+      "path": "collection_date",
+      "severity": "error",
+      "message": "collection date is required."
+    },
+    {
+      "type": "required",
+      "path": "report_date",
+      "severity": "error",
+      "message": "report date is required."
+    },
+    {
+      "type": "required",
+      "path": "tests",
+      "severity": "error",
+      "message": "tests is required."
+    }
+  ],
+  "suggestedConnectors": [
+    "download",
+    "webhook",
+    "rest",
+    "email",
+    "google-sheets"
+  ],
+  "mappingPresets": [],
+  "sampleFile": "sample.json",
+  "expectedOutput": {
+    "laboratory_name": "Synthetic laboratory name 1",
+    "patient_name": "Synthetic patient name 1",
+    "patient_reference": "Synthetic patient reference 1",
+    "collection_date": "2025-02-14",
+    "report_date": "2025-02-14",
+    "tests": "Synthetic tests 1"
+  },
+  "accuracyBadge": {
+    "status": "verified",
+    "fieldF1": 1,
+    "source": "snapshot"
+  }
+}

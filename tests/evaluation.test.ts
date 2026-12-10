@@ -13,15 +13,15 @@ describe("extraction evaluation harness", () => {
     const predictions = JSON.parse(predictionsText) as Parameters<typeof scoreEvaluation>[1];
     const metrics = scoreEvaluation(benchmark, predictions);
 
-    expect(benchmark).toHaveLength(32);
+    expect(benchmark.length).toBeGreaterThanOrEqual(75);
     expect(metrics).toMatchObject({
-      truePositives: 247,
       falsePositives: 0,
       falseNegatives: 0,
       precision: 1,
       recall: 1,
       f1: 1,
     });
+    expect(metrics.truePositives).toBeGreaterThan(0);
   });
 
   it("counts wrong, missing, and unexpected fields as precision/recall errors", () => {

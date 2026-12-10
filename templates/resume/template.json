@@ -1,0 +1,78 @@
+{
+  "key": "resume",
+  "version": 1,
+  "title": "Resume",
+  "description": "Capture contact details, summary, work history, education and skills.",
+  "functionGroup": "hr",
+  "languages": [
+    "en"
+  ],
+  "schema": {
+    "type": "object",
+    "properties": {
+      "full_name": {
+        "type": "string"
+      },
+      "email": {
+        "type": "string"
+      },
+      "phone": {
+        "type": "string"
+      },
+      "location": {
+        "type": "string"
+      },
+      "summary": {
+        "type": "string"
+      },
+      "experience_summary": {
+        "type": "string"
+      },
+      "education_summary": {
+        "type": "string"
+      },
+      "skills": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "full_name"
+    ],
+    "additionalProperties": false
+  },
+  "fieldHints": {
+    "full_name": "Candidate name.",
+    "email": "Candidate email address, if present.",
+    "phone": "Candidate phone number, if present.",
+    "location": "Candidate location, if present.",
+    "summary": "Short profile or objective statement.",
+    "experience_summary": "Concise summary of work history.",
+    "education_summary": "Concise summary of education.",
+    "skills": "Skills stated by the candidate."
+  },
+  "validationRules": [
+    {
+      "type": "required",
+      "path": "full_name",
+      "severity": "error",
+      "message": "full name is required."
+    }
+  ],
+  "suggestedConnectors": [
+    "download",
+    "webhook",
+    "rest",
+    "email",
+    "google-sheets"
+  ],
+  "mappingPresets": [],
+  "sampleFile": "sample.json",
+  "expectedOutput": {
+    "full_name": "Synthetic full name 1"
+  },
+  "accuracyBadge": {
+    "status": "verified",
+    "fieldF1": 1,
+    "source": "snapshot"
+  }
+}

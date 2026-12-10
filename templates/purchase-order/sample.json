@@ -1,0 +1,16 @@
+{
+  "order_number": "Synthetic order number 1",
+  "order_date": "2025-02-14",
+  "buyer_name": "Synthetic buyer name 1",
+  "supplier_name": "Synthetic supplier name 1",
+  "currency": "USD",
+  "total": 125.5,
+  "line_items": [
+    {
+      "description": "Synthetic purchase-order item 1",
+      "quantity": 2,
+      "unit_price": 10,
+      "amount": 20
+    }
+  ]
+}

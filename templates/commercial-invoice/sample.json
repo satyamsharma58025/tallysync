@@ -1,0 +1,16 @@
+{
+  "invoice_number": "Synthetic invoice number 1",
+  "invoice_date": "2025-02-14",
+  "exporter_name": "Synthetic exporter name 1",
+  "importer_name": "Synthetic importer name 1",
+  "currency": "USD",
+  "total_value": 125.5,
+  "line_items": [
+    {
+      "description": "Synthetic commercial-invoice item 1",
+      "quantity": 2,
+      "unit_price": 10,
+      "amount": 20
+    }
+  ]
+}

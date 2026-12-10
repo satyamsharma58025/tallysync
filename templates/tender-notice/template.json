@@ -1,0 +1,116 @@
+{
+  "key": "tender-notice",
+  "version": 1,
+  "title": "Tender notice",
+  "description": "Capture issuing authority, tender reference, scope, deadlines and submission details.",
+  "functionGroup": "public-sector",
+  "languages": [
+    "en"
+  ],
+  "schema": {
+    "type": "object",
+    "properties": {
+      "notice_title": {
+        "type": "string"
+      },
+      "issuing_authority": {
+        "type": "string"
+      },
+      "tender_reference": {
+        "type": "string"
+      },
+      "publication_date": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "submission_deadline": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "scope_summary": {
+        "type": "string"
+      },
+      "submission_method": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "notice_title",
+      "issuing_authority",
+      "tender_reference",
+      "publication_date",
+      "submission_deadline",
+      "scope_summary"
+    ],
+    "additionalProperties": false
+  },
+  "fieldHints": {
+    "notice_title": "Title of the procurement notice.",
+    "issuing_authority": "Authority or organization issuing the notice.",
+    "tender_reference": "Tender or procurement identifier.",
+    "publication_date": "Notice publication date.",
+    "submission_deadline": "Deadline for submissions.",
+    "scope_summary": "Concise summary of requested goods, works or services.",
+    "submission_method": "How submissions must be delivered."
+  },
+  "validationRules": [
+    {
+      "type": "required",
+      "path": "notice_title",
+      "severity": "error",
+      "message": "notice title is required."
+    },
+    {
+      "type": "required",
+      "path": "issuing_authority",
+      "severity": "error",
+      "message": "issuing authority is required."
+    },
+    {
+      "type": "required",
+      "path": "tender_reference",
+      "severity": "error",
+      "message": "tender reference is required."
+    },
+    {
+      "type": "required",
+      "path": "publication_date",
+      "severity": "error",
+      "message": "publication date is required."
+    },
+    {
+      "type": "required",
+      "path": "submission_deadline",
+      "severity": "error",
+      "message": "submission deadline is required."
+    },
+    {
+      "type": "required",
+      "path": "scope_summary",
+      "severity": "error",
+      "message": "scope summary is required."
+    }
+  ],
+  "suggestedConnectors": [
+    "download",
+    "webhook",
+    "rest",
+    "email",
+    "google-sheets"
+  ],
+  "mappingPresets": [],
+  "sampleFile": "sample.json",
+  "expectedOutput": {
+    "notice_title": "Synthetic notice title 1",
+    "issuing_authority": "Synthetic issuing authority 1",
+    "tender_reference": "Synthetic tender reference 1",
+    "publication_date": "2025-02-14",
+    "submission_deadline": "2025-02-14",
+    "scope_summary": "Synthetic scope summary 1"
+  },
+  "accuracyBadge": {
+    "status": "verified",
+    "fieldF1": 1,
+    "source": "snapshot"
+  }
+}

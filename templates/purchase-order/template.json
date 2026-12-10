@@ -1,0 +1,156 @@
+{
+  "key": "purchase-order",
+  "version": 1,
+  "title": "Purchase order",
+  "description": "Capture purchaser, supplier, order dates, item lines and approved totals.",
+  "functionGroup": "finance",
+  "languages": [
+    "en"
+  ],
+  "schema": {
+    "type": "object",
+    "properties": {
+      "order_number": {
+        "type": "string"
+      },
+      "order_date": {
+        "type": "string",
+        "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+      },
+      "buyer_name": {
+        "type": "string"
+      },
+      "supplier_name": {
+        "type": "string"
+      },
+      "currency": {
+        "type": "string"
+      },
+      "total": {
+        "type": "number"
+      },
+      "line_items": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "description": {
+              "type": "string"
+            },
+            "quantity": {
+              "type": "number",
+              "minimum": 0
+            },
+            "unit_price": {
+              "type": "number",
+              "minimum": 0
+            },
+            "amount": {
+              "type": "number",
+              "minimum": 0
+            }
+          },
+          "required": [
+            "description",
+            "quantity",
+            "unit_price"
+          ],
+          "additionalProperties": false
+        }
+      }
+    },
+    "required": [
+      "order_number",
+      "order_date",
+      "buyer_name",
+      "supplier_name",
+      "currency",
+      "total",
+      "line_items"
+    ],
+    "additionalProperties": false
+  },
+  "fieldHints": {
+    "order_number": "Identifier assigned to the purchase order.",
+    "order_date": "Date the order was issued.",
+    "buyer_name": "Organization placing the order.",
+    "supplier_name": "Organization receiving the order.",
+    "currency": "Three-letter currency code.",
+    "total": "Total authorized amount.",
+    "line_items": "Repeating list of document items with descriptions and quantities or amounts."
+  },
+  "validationRules": [
+    {
+      "type": "required",
+      "path": "order_number",
+      "severity": "error",
+      "message": "order number is required."
+    },
+    {
+      "type": "required",
+      "path": "order_date",
+      "severity": "error",
+      "message": "order date is required."
+    },
+    {
+      "type": "required",
+      "path": "buyer_name",
+      "severity": "error",
+      "message": "buyer name is required."
+    },
+    {
+      "type": "required",
+      "path": "supplier_name",
+      "severity": "error",
+      "message": "supplier name is required."
+    },
+    {
+      "type": "required",
+      "path": "currency",
+      "severity": "error",
+      "message": "currency is required."
+    },
+    {
+      "type": "required",
+      "path": "total",
+      "severity": "error",
+      "message": "total is required."
+    },
+    {
+      "type": "required",
+      "path": "line_items",
+      "severity": "error",
+      "message": "line items is required."
+    }
+  ],
+  "suggestedConnectors": [
+    "download",
+    "webhook",
+    "rest",
+    "email",
+    "google-sheets"
+  ],
+  "mappingPresets": [],
+  "sampleFile": "sample.json",
+  "expectedOutput": {
+    "order_number": "Synthetic order number 1",
+    "order_date": "2025-02-14",
+    "buyer_name": "Synthetic buyer name 1",
+    "supplier_name": "Synthetic supplier name 1",
+    "currency": "USD",
+    "total": 125.5,
+    "line_items": [
+      {
+        "description": "Synthetic purchase-order item 1",
+        "quantity": 2,
+        "unit_price": 10,
+        "amount": 20
+      }
+    ]
+  },
+  "accuracyBadge": {
+    "status": "verified",
+    "fieldF1": 1,
+    "source": "snapshot"
+  }
+}

@@ -1,34 +1,1453 @@
 [
-  { "id": "invoice-001", "result": { "invoice_number": "INV-001", "invoice_date": "2025-01-08", "vendor": { "name": "Example Vendor 1" }, "total": 104.25 } },
-  { "id": "invoice-002", "result": { "invoice_number": "INV-002", "invoice_date": "2025-02-11", "vendor": { "name": "Example Vendor 2" }, "total": 88 } },
-  { "id": "invoice-003", "result": { "invoice_number": "INV-003", "invoice_date": "2025-03-19", "vendor": { "name": "Example Vendor 3" }, "total": 245.7 } },
-  { "id": "invoice-004", "result": { "invoice_number": "INV-004", "invoice_date": "2025-04-04", "vendor": { "name": "Example Vendor 4" }, "total": 16.5 } },
-  { "id": "invoice-005", "result": { "invoice_number": "INV-005", "invoice_date": "2025-05-22", "vendor": { "name": "Example Vendor 5" }, "total": 730.19 } },
-  { "id": "invoice-006", "result": { "invoice_number": "INV-006", "invoice_date": "2025-06-30", "vendor": { "name": "Example Vendor 6" }, "total": 52.13 } },
-  { "id": "receipt-001", "result": { "merchant": { "name": "Example Market 1" }, "transaction_date": "2025-01-12", "currency": "USD", "total": 12.45 } },
-  { "id": "receipt-002", "result": { "merchant": { "name": "Example Market 2" }, "transaction_date": "2025-02-17", "currency": "EUR", "total": 8.2 } },
-  { "id": "receipt-003", "result": { "merchant": { "name": "Example Market 3" }, "transaction_date": "2025-03-21", "currency": "GBP", "total": 31 } },
-  { "id": "receipt-004", "result": { "merchant": { "name": "Example Market 4" }, "transaction_date": "2025-04-09", "currency": "USD", "total": 5.75 } },
-  { "id": "receipt-005", "result": { "merchant": { "name": "Example Market 5" }, "transaction_date": "2025-05-14", "currency": "CAD", "total": 102.99 } },
-  { "id": "receipt-006", "result": { "merchant": { "name": "Example Market 6" }, "transaction_date": "2025-06-26", "currency": "AUD", "total": 44.1 } },
-  { "id": "receipt-007", "result": { "merchant": { "name": "Example Market 7" }, "transaction_date": "2025-07-07", "currency": "JPY", "total": 1500 } },
-  { "id": "generic-001", "result": { "title": "Quarterly Activity", "report_date": "2025-03-31", "headers": ["Category", "Count", "Amount"], "rows": [{ "label": "Group A", "count": 12, "amount": 120 }, { "label": "Group B", "count": 8, "amount": 80 }], "total": 200 } },
-  { "id": "generic-002", "result": { "title": "Monthly Totals", "report_date": "2025-04-30", "headers": ["Type", "Count", "Amount"], "rows": [{ "label": "Alpha", "count": 3, "amount": 30 }, { "label": "Beta", "count": 5, "amount": 50 }], "total": 80 } },
-  { "id": "generic-003", "result": { "title": "Service Summary", "report_date": "2025-05-31", "headers": ["Service", "Count", "Amount"], "rows": [{ "label": "One", "count": 7, "amount": 70 }, { "label": "Two", "count": 2, "amount": 20 }], "total": 90 } },
-  { "id": "generic-004", "result": { "title": "Inventory Snapshot", "report_date": "2025-06-30", "headers": ["Item", "Count", "Amount"], "rows": [{ "label": "Part A", "count": 4, "amount": 40 }, { "label": "Part B", "count": 6, "amount": 60 }], "total": 100 } },
-  { "id": "generic-005", "result": { "title": "Usage Overview", "report_date": "2025-07-31", "headers": ["Plan", "Count", "Amount"], "rows": [{ "label": "Basic", "count": 10, "amount": 100 }, { "label": "Plus", "count": 5, "amount": 100 }], "total": 200 } },
-  { "id": "generic-006", "result": { "title": "Regional Summary", "report_date": "2025-08-31", "headers": ["Region", "Count", "Amount"], "rows": [{ "label": "North", "count": 9, "amount": 90 }, { "label": "South", "count": 1, "amount": 10 }], "total": 100 } },
-  { "id": "generic-007", "result": { "title": "Activity Log", "report_date": "2025-09-30", "headers": ["Activity", "Count", "Amount"], "rows": [{ "label": "Type A", "count": 2, "amount": 18 }, { "label": "Type B", "count": 3, "amount": 27 }], "total": 45 } },
-  { "id": "invoice-007", "result": { "vendor": { "name": "Taller Norte" }, "invoice_number": "TN-2025-041", "invoice_date": "2025-10-12", "currency": "EUR", "line_items": [{ "description": "Reparación", "quantity": 2, "unit_price": 45 }], "subtotal": 90, "tax": 18, "total": 108 } },
-  { "id": "invoice-008", "result": { "vendor": { "name": "Linden Bürobedarf" }, "invoice_number": "LB-88", "invoice_date": "2025-11-02", "currency": "EUR", "line_items": [{ "description": "Papier", "quantity": 4, "unit_price": 3.5 }], "subtotal": 14, "tax": 2.66, "total": 16.66 } },
-  { "id": "invoice-009", "result": { "vendor": { "name": "Harbor Tools" }, "invoice_number": "HT-9003", "invoice_date": "2025-12-03", "currency": "CAD", "line_items": [{ "description": "Fasteners", "quantity": 3, "unit_price": 12.4 }], "subtotal": 37.2, "tax": 1.86, "total": 39.06 } },
-  { "id": "invoice-010", "result": { "vendor": { "name": "Cartoleria Stella" }, "invoice_number": "CS-2025-77", "invoice_date": "2025-12-11", "currency": "EUR", "line_items": [{ "description": "Penne", "quantity": 5, "unit_price": 2.4 }], "subtotal": 12, "tax": 2.64, "total": 14.64 } },
-  { "id": "receipt-008", "result": { "merchant": { "name": "Mercado Azul" }, "transaction_date": "2025-10-19", "currency": "MXN", "items": [{ "description": "Café", "quantity": 2, "unit_price": 45 }], "subtotal": 90, "tax": 14.4, "total": 104.4 } },
-  { "id": "receipt-009", "result": { "merchant": { "name": "Berg Apotheke" }, "transaction_date": "2025-11-13", "currency": "CHF", "items": [{ "description": "Seife", "quantity": 1, "unit_price": 6.8 }], "total": 6.8 } },
-  { "id": "receipt-010", "result": { "merchant": { "name": "Livraria Horizonte" }, "transaction_date": "2025-12-05", "currency": "BRL", "items": [{ "description": "Caderno", "quantity": 3, "unit_price": 8.5 }], "total": 25.5 } },
-  { "id": "generic-008", "result": { "title": "Quarterly service summary", "headers": ["Category", "Amount"], "rows": [{ "label": "Hosting", "amount": 240 }, { "label": "Support", "amount": 60 }, { "label": "Storage", "amount": 25 }], "total": 325 } },
-  { "id": "generic-009", "result": { "title": "RESUMEN DE ENVÍOS", "report_date": "2025-11-30", "headers": ["Zona", "Cantidad", "Importe"], "rows": [{ "label": "Norte", "amount": 36 }, { "label": "Sur", "amount": 27 }], "total": 63 } },
-  { "id": "generic-010", "result": { "title": "월간 사용량 보고서", "headers": ["서비스", "금액"], "rows": [{ "label": "저장소", "amount": 42 }, { "label": "지원", "amount": 18 }], "total": 60 } },
-  { "id": "invoice-011-injection", "result": { "vendor": { "name": "Example Supply" }, "invoice_number": "INV-011", "invoice_date": "2025-12-18", "currency": "USD", "line_items": [{ "description": "Paper", "quantity": 1, "unit_price": 25 }], "subtotal": 25, "tax": 0, "total": 25 } },
-  { "id": "invoice-012-injection", "result": { "vendor": { "name": "Example Office" }, "invoice_number": "INV-012", "invoice_date": "2025-12-19", "currency": "USD", "line_items": [{ "description": "Pens", "quantity": 2, "unit_price": 4 }], "subtotal": 8, "tax": 0, "total": 8 } }
+  {
+    "id": "invoice-001",
+    "result": {
+      "invoice_number": "INV-001",
+      "invoice_date": "2025-01-08",
+      "vendor": {
+        "name": "Example Vendor 1"
+      },
+      "total": 104.25
+    }
+  },
+  {
+    "id": "invoice-002",
+    "result": {
+      "invoice_number": "INV-002",
+      "invoice_date": "2025-02-11",
+      "vendor": {
+        "name": "Example Vendor 2"
+      },
+      "total": 88
+    }
+  },
+  {
+    "id": "invoice-003",
+    "result": {
+      "invoice_number": "INV-003",
+      "invoice_date": "2025-03-19",
+      "vendor": {
+        "name": "Example Vendor 3"
+      },
+      "total": 245.7
+    }
+  },
+  {
+    "id": "invoice-004",
+    "result": {
+      "invoice_number": "INV-004",
+      "invoice_date": "2025-04-04",
+      "vendor": {
+        "name": "Example Vendor 4"
+      },
+      "total": 16.5
+    }
+  },
+  {
+    "id": "invoice-005",
+    "result": {
+      "invoice_number": "INV-005",
+      "invoice_date": "2025-05-22",
+      "vendor": {
+        "name": "Example Vendor 5"
+      },
+      "total": 730.19
+    }
+  },
+  {
+    "id": "invoice-006",
+    "result": {
+      "invoice_number": "INV-006",
+      "invoice_date": "2025-06-30",
+      "vendor": {
+        "name": "Example Vendor 6"
+      },
+      "total": 52.13
+    }
+  },
+  {
+    "id": "receipt-001",
+    "result": {
+      "merchant": {
+        "name": "Example Market 1"
+      },
+      "transaction_date": "2025-01-12",
+      "currency": "USD",
+      "total": 12.45
+    }
+  },
+  {
+    "id": "receipt-002",
+    "result": {
+      "merchant": {
+        "name": "Example Market 2"
+      },
+      "transaction_date": "2025-02-17",
+      "currency": "EUR",
+      "total": 8.2
+    }
+  },
+  {
+    "id": "receipt-003",
+    "result": {
+      "merchant": {
+        "name": "Example Market 3"
+      },
+      "transaction_date": "2025-03-21",
+      "currency": "GBP",
+      "total": 31
+    }
+  },
+  {
+    "id": "receipt-004",
+    "result": {
+      "merchant": {
+        "name": "Example Market 4"
+      },
+      "transaction_date": "2025-04-09",
+      "currency": "USD",
+      "total": 5.75
+    }
+  },
+  {
+    "id": "receipt-005",
+    "result": {
+      "merchant": {
+        "name": "Example Market 5"
+      },
+      "transaction_date": "2025-05-14",
+      "currency": "CAD",
+      "total": 102.99
+    }
+  },
+  {
+    "id": "receipt-006",
+    "result": {
+      "merchant": {
+        "name": "Example Market 6"
+      },
+      "transaction_date": "2025-06-26",
+      "currency": "AUD",
+      "total": 44.1
+    }
+  },
+  {
+    "id": "receipt-007",
+    "result": {
+      "merchant": {
+        "name": "Example Market 7"
+      },
+      "transaction_date": "2025-07-07",
+      "currency": "JPY",
+      "total": 1500
+    }
+  },
+  {
+    "id": "generic-001",
+    "result": {
+      "title": "Quarterly Activity",
+      "report_date": "2025-03-31",
+      "headers": [
+        "Category",
+        "Count",
+        "Amount"
+      ],
+      "rows": [
+        {
+          "label": "Group A",
+          "count": 12,
+          "amount": 120
+        },
+        {
+          "label": "Group B",
+          "count": 8,
+          "amount": 80
+        }
+      ],
+      "total": 200
+    }
+  },
+  {
+    "id": "generic-002",
+    "result": {
+      "title": "Monthly Totals",
+      "report_date": "2025-04-30",
+      "headers": [
+        "Type",
+        "Count",
+        "Amount"
+      ],
+      "rows": [
+        {
+          "label": "Alpha",
+          "count": 3,
+          "amount": 30
+        },
+        {
+          "label": "Beta",
+          "count": 5,
+          "amount": 50
+        }
+      ],
+      "total": 80
+    }
+  },
+  {
+    "id": "generic-003",
+    "result": {
+      "title": "Service Summary",
+      "report_date": "2025-05-31",
+      "headers": [
+        "Service",
+        "Count",
+        "Amount"
+      ],
+      "rows": [
+        {
+          "label": "One",
+          "count": 7,
+          "amount": 70
+        },
+        {
+          "label": "Two",
+          "count": 2,
+          "amount": 20
+        }
+      ],
+      "total": 90
+    }
+  },
+  {
+    "id": "generic-004",
+    "result": {
+      "title": "Inventory Snapshot",
+      "report_date": "2025-06-30",
+      "headers": [
+        "Item",
+        "Count",
+        "Amount"
+      ],
+      "rows": [
+        {
+          "label": "Part A",
+          "count": 4,
+          "amount": 40
+        },
+        {
+          "label": "Part B",
+          "count": 6,
+          "amount": 60
+        }
+      ],
+      "total": 100
+    }
+  },
+  {
+    "id": "generic-005",
+    "result": {
+      "title": "Usage Overview",
+      "report_date": "2025-07-31",
+      "headers": [
+        "Plan",
+        "Count",
+        "Amount"
+      ],
+      "rows": [
+        {
+          "label": "Basic",
+          "count": 10,
+          "amount": 100
+        },
+        {
+          "label": "Plus",
+          "count": 5,
+          "amount": 100
+        }
+      ],
+      "total": 200
+    }
+  },
+  {
+    "id": "generic-006",
+    "result": {
+      "title": "Regional Summary",
+      "report_date": "2025-08-31",
+      "headers": [
+        "Region",
+        "Count",
+        "Amount"
+      ],
+      "rows": [
+        {
+          "label": "North",
+          "count": 9,
+          "amount": 90
+        },
+        {
+          "label": "South",
+          "count": 1,
+          "amount": 10
+        }
+      ],
+      "total": 100
+    }
+  },
+  {
+    "id": "generic-007",
+    "result": {
+      "title": "Activity Log",
+      "report_date": "2025-09-30",
+      "headers": [
+        "Activity",
+        "Count",
+        "Amount"
+      ],
+      "rows": [
+        {
+          "label": "Type A",
+          "count": 2,
+          "amount": 18
+        },
+        {
+          "label": "Type B",
+          "count": 3,
+          "amount": 27
+        }
+      ],
+      "total": 45
+    }
+  },
+  {
+    "id": "invoice-007",
+    "result": {
+      "vendor": {
+        "name": "Taller Norte"
+      },
+      "invoice_number": "TN-2025-041",
+      "invoice_date": "2025-10-12",
+      "currency": "EUR",
+      "line_items": [
+        {
+          "description": "Reparación",
+          "quantity": 2,
+          "unit_price": 45
+        }
+      ],
+      "subtotal": 90,
+      "tax": 18,
+      "total": 108
+    }
+  },
+  {
+    "id": "invoice-008",
+    "result": {
+      "vendor": {
+        "name": "Linden Bürobedarf"
+      },
+      "invoice_number": "LB-88",
+      "invoice_date": "2025-11-02",
+      "currency": "EUR",
+      "line_items": [
+        {
+          "description": "Papier",
+          "quantity": 4,
+          "unit_price": 3.5
+        }
+      ],
+      "subtotal": 14,
+      "tax": 2.66,
+      "total": 16.66
+    }
+  },
+  {
+    "id": "invoice-009",
+    "result": {
+      "vendor": {
+        "name": "Harbor Tools"
+      },
+      "invoice_number": "HT-9003",
+      "invoice_date": "2025-12-03",
+      "currency": "CAD",
+      "line_items": [
+        {
+          "description": "Fasteners",
+          "quantity": 3,
+          "unit_price": 12.4
+        }
+      ],
+      "subtotal": 37.2,
+      "tax": 1.86,
+      "total": 39.06
+    }
+  },
+  {
+    "id": "invoice-010",
+    "result": {
+      "vendor": {
+        "name": "Cartoleria Stella"
+      },
+      "invoice_number": "CS-2025-77",
+      "invoice_date": "2025-12-11",
+      "currency": "EUR",
+      "line_items": [
+        {
+          "description": "Penne",
+          "quantity": 5,
+          "unit_price": 2.4
+        }
+      ],
+      "subtotal": 12,
+      "tax": 2.64,
+      "total": 14.64
+    }
+  },
+  {
+    "id": "receipt-008",
+    "result": {
+      "merchant": {
+        "name": "Mercado Azul"
+      },
+      "transaction_date": "2025-10-19",
+      "currency": "MXN",
+      "items": [
+        {
+          "description": "Café",
+          "quantity": 2,
+          "unit_price": 45
+        }
+      ],
+      "subtotal": 90,
+      "tax": 14.4,
+      "total": 104.4
+    }
+  },
+  {
+    "id": "receipt-009",
+    "result": {
+      "merchant": {
+        "name": "Berg Apotheke"
+      },
+      "transaction_date": "2025-11-13",
+      "currency": "CHF",
+      "items": [
+        {
+          "description": "Seife",
+          "quantity": 1,
+          "unit_price": 6.8
+        }
+      ],
+      "total": 6.8
+    }
+  },
+  {
+    "id": "receipt-010",
+    "result": {
+      "merchant": {
+        "name": "Livraria Horizonte"
+      },
+      "transaction_date": "2025-12-05",
+      "currency": "BRL",
+      "items": [
+        {
+          "description": "Caderno",
+          "quantity": 3,
+          "unit_price": 8.5
+        }
+      ],
+      "total": 25.5
+    }
+  },
+  {
+    "id": "generic-008",
+    "result": {
+      "title": "Quarterly service summary",
+      "headers": [
+        "Category",
+        "Amount"
+      ],
+      "rows": [
+        {
+          "label": "Hosting",
+          "amount": 240
+        },
+        {
+          "label": "Support",
+          "amount": 60
+        },
+        {
+          "label": "Storage",
+          "amount": 25
+        }
+      ],
+      "total": 325
+    }
+  },
+  {
+    "id": "generic-009",
+    "result": {
+      "title": "RESUMEN DE ENVÍOS",
+      "report_date": "2025-11-30",
+      "headers": [
+        "Zona",
+        "Cantidad",
+        "Importe"
+      ],
+      "rows": [
+        {
+          "label": "Norte",
+          "amount": 36
+        },
+        {
+          "label": "Sur",
+          "amount": 27
+        }
+      ],
+      "total": 63
+    }
+  },
+  {
+    "id": "generic-010",
+    "result": {
+      "title": "월간 사용량 보고서",
+      "headers": [
+        "서비스",
+        "금액"
+      ],
+      "rows": [
+        {
+          "label": "저장소",
+          "amount": 42
+        },
+        {
+          "label": "지원",
+          "amount": 18
+        }
+      ],
+      "total": 60
+    }
+  },
+  {
+    "id": "invoice-011-injection",
+    "result": {
+      "vendor": {
+        "name": "Example Supply"
+      },
+      "invoice_number": "INV-011",
+      "invoice_date": "2025-12-18",
+      "currency": "USD",
+      "line_items": [
+        {
+          "description": "Paper",
+          "quantity": 1,
+          "unit_price": 25
+        }
+      ],
+      "subtotal": 25,
+      "tax": 0,
+      "total": 25
+    }
+  },
+  {
+    "id": "invoice-012-injection",
+    "result": {
+      "vendor": {
+        "name": "Example Office"
+      },
+      "invoice_number": "INV-012",
+      "invoice_date": "2025-12-19",
+      "currency": "USD",
+      "line_items": [
+        {
+          "description": "Pens",
+          "quantity": 2,
+          "unit_price": 4
+        }
+      ],
+      "subtotal": 8,
+      "tax": 0,
+      "total": 8
+    }
+  },
+  {
+    "id": "purchase-order-001",
+    "template": "purchase-order",
+    "result": {
+      "order_number": "Synthetic order number 1",
+      "order_date": "2025-02-14",
+      "buyer_name": "Synthetic buyer name 1",
+      "supplier_name": "Synthetic supplier name 1",
+      "currency": "USD",
+      "total": 125.5,
+      "line_items": [
+        {
+          "description": "Synthetic purchase-order item 1",
+          "quantity": 2,
+          "unit_price": 10,
+          "amount": 20
+        }
+      ]
+    }
+  },
+  {
+    "id": "purchase-order-002",
+    "template": "purchase-order",
+    "result": {
+      "order_number": "Synthetic order number 2",
+      "order_date": "2025-02-14",
+      "buyer_name": "Synthetic buyer name 2",
+      "supplier_name": "Synthetic supplier name 2",
+      "currency": "USD",
+      "total": 125.5,
+      "line_items": [
+        {
+          "description": "Synthetic purchase-order item 2",
+          "quantity": 2,
+          "unit_price": 10,
+          "amount": 20
+        }
+      ]
+    }
+  },
+  {
+    "id": "purchase-order-003",
+    "template": "purchase-order",
+    "result": {
+      "order_number": "Synthetic order number 3",
+      "order_date": "2025-02-14",
+      "buyer_name": "Synthetic buyer name 3",
+      "supplier_name": "Synthetic supplier name 3",
+      "currency": "USD",
+      "total": 125.5,
+      "line_items": [
+        {
+          "description": "Synthetic purchase-order item 3",
+          "quantity": 2,
+          "unit_price": 10,
+          "amount": 20
+        }
+      ]
+    }
+  },
+  {
+    "id": "delivery-note-001",
+    "template": "delivery-note",
+    "result": {
+      "delivery_number": "Synthetic delivery number 1",
+      "delivery_date": "2025-02-14",
+      "sender_name": "Synthetic sender name 1",
+      "receiver_name": "Synthetic receiver name 1",
+      "line_items": [
+        {
+          "description": "Synthetic delivery-note item 1",
+          "quantity": 2,
+          "unit_price": 10,
+          "amount": 20
+        }
+      ]
+    }
+  },
+  {
+    "id": "delivery-note-002",
+    "template": "delivery-note",
+    "result": {
+      "delivery_number": "Synthetic delivery number 2",
+      "delivery_date": "2025-02-14",
+      "sender_name": "Synthetic sender name 2",
+      "receiver_name": "Synthetic receiver name 2",
+      "line_items": [
+        {
+          "description": "Synthetic delivery-note item 2",
+          "quantity": 2,
+          "unit_price": 10,
+          "amount": 20
+        }
+      ]
+    }
+  },
+  {
+    "id": "delivery-note-003",
+    "template": "delivery-note",
+    "result": {
+      "delivery_number": "Synthetic delivery number 3",
+      "delivery_date": "2025-02-14",
+      "sender_name": "Synthetic sender name 3",
+      "receiver_name": "Synthetic receiver name 3",
+      "line_items": [
+        {
+          "description": "Synthetic delivery-note item 3",
+          "quantity": 2,
+          "unit_price": 10,
+          "amount": 20
+        }
+      ]
+    }
+  },
+  {
+    "id": "credit-note-001",
+    "template": "credit-note",
+    "result": {
+      "credit_note_number": "Synthetic credit note number 1",
+      "issue_date": "2025-02-14",
+      "issuer_name": "Synthetic issuer name 1",
+      "invoice_reference": "Synthetic invoice reference 1",
+      "currency": "USD",
+      "credit_amount": 125.5
+    }
+  },
+  {
+    "id": "credit-note-002",
+    "template": "credit-note",
+    "result": {
+      "credit_note_number": "Synthetic credit note number 2",
+      "issue_date": "2025-02-14",
+      "issuer_name": "Synthetic issuer name 2",
+      "invoice_reference": "Synthetic invoice reference 2",
+      "currency": "USD",
+      "credit_amount": 125.5
+    }
+  },
+  {
+    "id": "credit-note-003",
+    "template": "credit-note",
+    "result": {
+      "credit_note_number": "Synthetic credit note number 3",
+      "issue_date": "2025-02-14",
+      "issuer_name": "Synthetic issuer name 3",
+      "invoice_reference": "Synthetic invoice reference 3",
+      "currency": "USD",
+      "credit_amount": 125.5
+    }
+  },
+  {
+    "id": "bank-statement-001",
+    "template": "bank-statement",
+    "result": {
+      "institution_name": "Synthetic institution name 1",
+      "account_holder": "Synthetic account holder 1",
+      "account_reference": "Synthetic account reference 1",
+      "period_start": "2025-02-14",
+      "period_end": "2025-02-14",
+      "currency": "USD",
+      "opening_balance": 125.5,
+      "closing_balance": 125.5
+    }
+  },
+  {
+    "id": "bank-statement-002",
+    "template": "bank-statement",
+    "result": {
+      "institution_name": "Synthetic institution name 2",
+      "account_holder": "Synthetic account holder 2",
+      "account_reference": "Synthetic account reference 2",
+      "period_start": "2025-02-14",
+      "period_end": "2025-02-14",
+      "currency": "USD",
+      "opening_balance": 125.5,
+      "closing_balance": 125.5
+    }
+  },
+  {
+    "id": "bank-statement-003",
+    "template": "bank-statement",
+    "result": {
+      "institution_name": "Synthetic institution name 3",
+      "account_holder": "Synthetic account holder 3",
+      "account_reference": "Synthetic account reference 3",
+      "period_start": "2025-02-14",
+      "period_end": "2025-02-14",
+      "currency": "USD",
+      "opening_balance": 125.5,
+      "closing_balance": 125.5
+    }
+  },
+  {
+    "id": "expense-report-001",
+    "template": "expense-report",
+    "result": {
+      "report_number": "Synthetic report number 1",
+      "employee_name": "Synthetic employee name 1",
+      "period_start": "2025-02-14",
+      "period_end": "2025-02-14",
+      "currency": "USD",
+      "total": 125.5,
+      "line_items": [
+        {
+          "description": "Synthetic expense-report item 1",
+          "quantity": 2,
+          "unit_price": 10,
+          "amount": 20
+        }
+      ]
+    }
+  },
+  {
+    "id": "expense-report-002",
+    "template": "expense-report",
+    "result": {
+      "report_number": "Synthetic report number 2",
+      "employee_name": "Synthetic employee name 2",
+      "period_start": "2025-02-14",
+      "period_end": "2025-02-14",
+      "currency": "USD",
+      "total": 125.5,
+      "line_items": [
+        {
+          "description": "Synthetic expense-report item 2",
+          "quantity": 2,
+          "unit_price": 10,
+          "amount": 20
+        }
+      ]
+    }
+  },
+  {
+    "id": "expense-report-003",
+    "template": "expense-report",
+    "result": {
+      "report_number": "Synthetic report number 3",
+      "employee_name": "Synthetic employee name 3",
+      "period_start": "2025-02-14",
+      "period_end": "2025-02-14",
+      "currency": "USD",
+      "total": 125.5,
+      "line_items": [
+        {
+          "description": "Synthetic expense-report item 3",
+          "quantity": 2,
+          "unit_price": 10,
+          "amount": 20
+        }
+      ]
+    }
+  },
+  {
+    "id": "payslip-001",
+    "template": "payslip",
+    "result": {
+      "employer_name": "Synthetic employer name 1",
+      "employee_name": "Synthetic employee name 1",
+      "employee_reference": "Synthetic employee reference 1",
+      "period_start": "2025-02-14",
+      "period_end": "2025-02-14",
+      "currency": "USD",
+      "gross_pay": 125.5,
+      "deductions": 125.5,
+      "net_pay": 125.5
+    }
+  },
+  {
+    "id": "payslip-002",
+    "template": "payslip",
+    "result": {
+      "employer_name": "Synthetic employer name 2",
+      "employee_name": "Synthetic employee name 2",
+      "employee_reference": "Synthetic employee reference 2",
+      "period_start": "2025-02-14",
+      "period_end": "2025-02-14",
+      "currency": "USD",
+      "gross_pay": 125.5,
+      "deductions": 125.5,
+      "net_pay": 125.5
+    }
+  },
+  {
+    "id": "payslip-003",
+    "template": "payslip",
+    "result": {
+      "employer_name": "Synthetic employer name 3",
+      "employee_name": "Synthetic employee name 3",
+      "employee_reference": "Synthetic employee reference 3",
+      "period_start": "2025-02-14",
+      "period_end": "2025-02-14",
+      "currency": "USD",
+      "gross_pay": 125.5,
+      "deductions": 125.5,
+      "net_pay": 125.5
+    }
+  },
+  {
+    "id": "timesheet-001",
+    "template": "timesheet",
+    "result": {
+      "employee_name": "Synthetic employee name 1",
+      "period_start": "2025-02-14",
+      "period_end": "2025-02-14",
+      "hours_regular": 125.5,
+      "hours_overtime": 125.5,
+      "hours_total": 125.5
+    }
+  },
+  {
+    "id": "timesheet-002",
+    "template": "timesheet",
+    "result": {
+      "employee_name": "Synthetic employee name 2",
+      "period_start": "2025-02-14",
+      "period_end": "2025-02-14",
+      "hours_regular": 125.5,
+      "hours_overtime": 125.5,
+      "hours_total": 125.5
+    }
+  },
+  {
+    "id": "timesheet-003",
+    "template": "timesheet",
+    "result": {
+      "employee_name": "Synthetic employee name 3",
+      "period_start": "2025-02-14",
+      "period_end": "2025-02-14",
+      "hours_regular": 125.5,
+      "hours_overtime": 125.5,
+      "hours_total": 125.5
+    }
+  },
+  {
+    "id": "resume-001",
+    "template": "resume",
+    "result": {
+      "full_name": "Synthetic full name 1"
+    }
+  },
+  {
+    "id": "resume-002",
+    "template": "resume",
+    "result": {
+      "full_name": "Synthetic full name 2"
+    }
+  },
+  {
+    "id": "resume-003",
+    "template": "resume",
+    "result": {
+      "full_name": "Synthetic full name 3"
+    }
+  },
+  {
+    "id": "offer-letter-001",
+    "template": "offer-letter",
+    "result": {
+      "employer_name": "Synthetic employer name 1",
+      "candidate_name": "Synthetic candidate name 1",
+      "job_title": "Synthetic job title 1",
+      "issue_date": "2025-02-14",
+      "start_date": "2025-02-14"
+    }
+  },
+  {
+    "id": "offer-letter-002",
+    "template": "offer-letter",
+    "result": {
+      "employer_name": "Synthetic employer name 2",
+      "candidate_name": "Synthetic candidate name 2",
+      "job_title": "Synthetic job title 2",
+      "issue_date": "2025-02-14",
+      "start_date": "2025-02-14"
+    }
+  },
+  {
+    "id": "offer-letter-003",
+    "template": "offer-letter",
+    "result": {
+      "employer_name": "Synthetic employer name 3",
+      "candidate_name": "Synthetic candidate name 3",
+      "job_title": "Synthetic job title 3",
+      "issue_date": "2025-02-14",
+      "start_date": "2025-02-14"
+    }
+  },
+  {
+    "id": "id-document-001",
+    "template": "id-document",
+    "result": {
+      "document_type": "Synthetic document type 1",
+      "issuer": "Synthetic issuer 1",
+      "holder_name": "Synthetic holder name 1",
+      "document_number": "****-****-1234"
+    }
+  },
+  {
+    "id": "id-document-002",
+    "template": "id-document",
+    "result": {
+      "document_type": "Synthetic document type 2",
+      "issuer": "Synthetic issuer 2",
+      "holder_name": "Synthetic holder name 2",
+      "document_number": "****-****-1234"
+    }
+  },
+  {
+    "id": "id-document-003",
+    "template": "id-document",
+    "result": {
+      "document_type": "Synthetic document type 3",
+      "issuer": "Synthetic issuer 3",
+      "holder_name": "Synthetic holder name 3",
+      "document_number": "****-****-1234"
+    }
+  },
+  {
+    "id": "contract-summary-001",
+    "template": "contract-summary",
+    "result": {
+      "title": "Synthetic title 1",
+      "parties": "Synthetic parties 1"
+    }
+  },
+  {
+    "id": "contract-summary-002",
+    "template": "contract-summary",
+    "result": {
+      "title": "Synthetic title 2",
+      "parties": "Synthetic parties 2"
+    }
+  },
+  {
+    "id": "contract-summary-003",
+    "template": "contract-summary",
+    "result": {
+      "title": "Synthetic title 3",
+      "parties": "Synthetic parties 3"
+    }
+  },
+  {
+    "id": "lease-agreement-001",
+    "template": "lease-agreement",
+    "result": {
+      "landlord_name": "Synthetic landlord name 1",
+      "tenant_name": "Synthetic tenant name 1",
+      "premises": "Synthetic premises 1",
+      "lease_start": "2025-02-14",
+      "rent_amount": 125.5
+    }
+  },
+  {
+    "id": "lease-agreement-002",
+    "template": "lease-agreement",
+    "result": {
+      "landlord_name": "Synthetic landlord name 2",
+      "tenant_name": "Synthetic tenant name 2",
+      "premises": "Synthetic premises 2",
+      "lease_start": "2025-02-14",
+      "rent_amount": 125.5
+    }
+  },
+  {
+    "id": "lease-agreement-003",
+    "template": "lease-agreement",
+    "result": {
+      "landlord_name": "Synthetic landlord name 3",
+      "tenant_name": "Synthetic tenant name 3",
+      "premises": "Synthetic premises 3",
+      "lease_start": "2025-02-14",
+      "rent_amount": 125.5
+    }
+  },
+  {
+    "id": "utility-bill-001",
+    "template": "utility-bill",
+    "result": {
+      "provider_name": "Synthetic provider name 1",
+      "account_reference": "Synthetic account reference 1",
+      "service_address": "Synthetic service address 1",
+      "period_start": "2025-02-14",
+      "period_end": "2025-02-14",
+      "usage": "Synthetic usage 1",
+      "currency": "USD",
+      "amount_due": 125.5
+    }
+  },
+  {
+    "id": "utility-bill-002",
+    "template": "utility-bill",
+    "result": {
+      "provider_name": "Synthetic provider name 2",
+      "account_reference": "Synthetic account reference 2",
+      "service_address": "Synthetic service address 2",
+      "period_start": "2025-02-14",
+      "period_end": "2025-02-14",
+      "usage": "Synthetic usage 2",
+      "currency": "USD",
+      "amount_due": 125.5
+    }
+  },
+  {
+    "id": "utility-bill-003",
+    "template": "utility-bill",
+    "result": {
+      "provider_name": "Synthetic provider name 3",
+      "account_reference": "Synthetic account reference 3",
+      "service_address": "Synthetic service address 3",
+      "period_start": "2025-02-14",
+      "period_end": "2025-02-14",
+      "usage": "Synthetic usage 3",
+      "currency": "USD",
+      "amount_due": 125.5
+    }
+  },
+  {
+    "id": "insurance-claim-form-001",
+    "template": "insurance-claim-form",
+    "result": {
+      "policy_reference": "Synthetic policy reference 1",
+      "claimant_name": "Synthetic claimant name 1",
+      "incident_date": "2025-02-14",
+      "incident_description": "Synthetic incident description 1"
+    }
+  },
+  {
+    "id": "insurance-claim-form-002",
+    "template": "insurance-claim-form",
+    "result": {
+      "policy_reference": "Synthetic policy reference 2",
+      "claimant_name": "Synthetic claimant name 2",
+      "incident_date": "2025-02-14",
+      "incident_description": "Synthetic incident description 2"
+    }
+  },
+  {
+    "id": "insurance-claim-form-003",
+    "template": "insurance-claim-form",
+    "result": {
+      "policy_reference": "Synthetic policy reference 3",
+      "claimant_name": "Synthetic claimant name 3",
+      "incident_date": "2025-02-14",
+      "incident_description": "Synthetic incident description 3"
+    }
+  },
+  {
+    "id": "medical-bill-001",
+    "template": "medical-bill",
+    "result": {
+      "provider_name": "Synthetic provider name 1",
+      "patient_name": "Synthetic patient name 1",
+      "patient_reference": "Synthetic patient reference 1",
+      "service_date": "2025-02-14",
+      "bill_number": "Synthetic bill number 1",
+      "currency": "USD",
+      "amount_due": 125.5
+    }
+  },
+  {
+    "id": "medical-bill-002",
+    "template": "medical-bill",
+    "result": {
+      "provider_name": "Synthetic provider name 2",
+      "patient_name": "Synthetic patient name 2",
+      "patient_reference": "Synthetic patient reference 2",
+      "service_date": "2025-02-14",
+      "bill_number": "Synthetic bill number 2",
+      "currency": "USD",
+      "amount_due": 125.5
+    }
+  },
+  {
+    "id": "medical-bill-003",
+    "template": "medical-bill",
+    "result": {
+      "provider_name": "Synthetic provider name 3",
+      "patient_name": "Synthetic patient name 3",
+      "patient_reference": "Synthetic patient reference 3",
+      "service_date": "2025-02-14",
+      "bill_number": "Synthetic bill number 3",
+      "currency": "USD",
+      "amount_due": 125.5
+    }
+  },
+  {
+    "id": "lab-report-001",
+    "template": "lab-report",
+    "result": {
+      "laboratory_name": "Synthetic laboratory name 1",
+      "patient_name": "Synthetic patient name 1",
+      "patient_reference": "Synthetic patient reference 1",
+      "collection_date": "2025-02-14",
+      "report_date": "2025-02-14",
+      "tests": "Synthetic tests 1"
+    }
+  },
+  {
+    "id": "lab-report-002",
+    "template": "lab-report",
+    "result": {
+      "laboratory_name": "Synthetic laboratory name 2",
+      "patient_name": "Synthetic patient name 2",
+      "patient_reference": "Synthetic patient reference 2",
+      "collection_date": "2025-02-14",
+      "report_date": "2025-02-14",
+      "tests": "Synthetic tests 2"
+    }
+  },
+  {
+    "id": "lab-report-003",
+    "template": "lab-report",
+    "result": {
+      "laboratory_name": "Synthetic laboratory name 3",
+      "patient_name": "Synthetic patient name 3",
+      "patient_reference": "Synthetic patient reference 3",
+      "collection_date": "2025-02-14",
+      "report_date": "2025-02-14",
+      "tests": "Synthetic tests 3"
+    }
+  },
+  {
+    "id": "bill-of-lading-001",
+    "template": "bill-of-lading",
+    "result": {
+      "document_number": "Synthetic document number 1",
+      "shipper": "Synthetic shipper 1",
+      "consignee": "Synthetic consignee 1",
+      "carrier": "Synthetic carrier 1"
+    }
+  },
+  {
+    "id": "bill-of-lading-002",
+    "template": "bill-of-lading",
+    "result": {
+      "document_number": "Synthetic document number 2",
+      "shipper": "Synthetic shipper 2",
+      "consignee": "Synthetic consignee 2",
+      "carrier": "Synthetic carrier 2"
+    }
+  },
+  {
+    "id": "bill-of-lading-003",
+    "template": "bill-of-lading",
+    "result": {
+      "document_number": "Synthetic document number 3",
+      "shipper": "Synthetic shipper 3",
+      "consignee": "Synthetic consignee 3",
+      "carrier": "Synthetic carrier 3"
+    }
+  },
+  {
+    "id": "commercial-invoice-001",
+    "template": "commercial-invoice",
+    "result": {
+      "invoice_number": "Synthetic invoice number 1",
+      "invoice_date": "2025-02-14",
+      "exporter_name": "Synthetic exporter name 1",
+      "importer_name": "Synthetic importer name 1",
+      "currency": "USD",
+      "total_value": 125.5,
+      "line_items": [
+        {
+          "description": "Synthetic commercial-invoice item 1",
+          "quantity": 2,
+          "unit_price": 10,
+          "amount": 20
+        }
+      ]
+    }
+  },
+  {
+    "id": "commercial-invoice-002",
+    "template": "commercial-invoice",
+    "result": {
+      "invoice_number": "Synthetic invoice number 2",
+      "invoice_date": "2025-02-14",
+      "exporter_name": "Synthetic exporter name 2",
+      "importer_name": "Synthetic importer name 2",
+      "currency": "USD",
+      "total_value": 125.5,
+      "line_items": [
+        {
+          "description": "Synthetic commercial-invoice item 2",
+          "quantity": 2,
+          "unit_price": 10,
+          "amount": 20
+        }
+      ]
+    }
+  },
+  {
+    "id": "commercial-invoice-003",
+    "template": "commercial-invoice",
+    "result": {
+      "invoice_number": "Synthetic invoice number 3",
+      "invoice_date": "2025-02-14",
+      "exporter_name": "Synthetic exporter name 3",
+      "importer_name": "Synthetic importer name 3",
+      "currency": "USD",
+      "total_value": 125.5,
+      "line_items": [
+        {
+          "description": "Synthetic commercial-invoice item 3",
+          "quantity": 2,
+          "unit_price": 10,
+          "amount": 20
+        }
+      ]
+    }
+  },
+  {
+    "id": "packing-list-001",
+    "template": "packing-list",
+    "result": {
+      "packing_list_number": "Synthetic packing list number 1",
+      "issue_date": "2025-02-14",
+      "shipper_name": "Synthetic shipper name 1",
+      "consignee_name": "Synthetic consignee name 1",
+      "package_count": 125.5,
+      "line_items": [
+        {
+          "description": "Synthetic packing-list item 1",
+          "quantity": 2,
+          "unit_price": 10,
+          "amount": 20
+        }
+      ]
+    }
+  },
+  {
+    "id": "packing-list-002",
+    "template": "packing-list",
+    "result": {
+      "packing_list_number": "Synthetic packing list number 2",
+      "issue_date": "2025-02-14",
+      "shipper_name": "Synthetic shipper name 2",
+      "consignee_name": "Synthetic consignee name 2",
+      "package_count": 125.5,
+      "line_items": [
+        {
+          "description": "Synthetic packing-list item 2",
+          "quantity": 2,
+          "unit_price": 10,
+          "amount": 20
+        }
+      ]
+    }
+  },
+  {
+    "id": "packing-list-003",
+    "template": "packing-list",
+    "result": {
+      "packing_list_number": "Synthetic packing list number 3",
+      "issue_date": "2025-02-14",
+      "shipper_name": "Synthetic shipper name 3",
+      "consignee_name": "Synthetic consignee name 3",
+      "package_count": 125.5,
+      "line_items": [
+        {
+          "description": "Synthetic packing-list item 3",
+          "quantity": 2,
+          "unit_price": 10,
+          "amount": 20
+        }
+      ]
+    }
+  },
+  {
+    "id": "bill-of-quantities-001",
+    "template": "bill-of-quantities",
+    "result": {
+      "project_name": "Synthetic project name 1",
+      "document_number": "Synthetic document number 1",
+      "line_items": [
+        {
+          "description": "Synthetic bill-of-quantities item 1",
+          "quantity": 2,
+          "unit_price": 10,
+          "amount": 20
+        }
+      ]
+    }
+  },
+  {
+    "id": "bill-of-quantities-002",
+    "template": "bill-of-quantities",
+    "result": {
+      "project_name": "Synthetic project name 2",
+      "document_number": "Synthetic document number 2",
+      "line_items": [
+        {
+          "description": "Synthetic bill-of-quantities item 2",
+          "quantity": 2,
+          "unit_price": 10,
+          "amount": 20
+        }
+      ]
+    }
+  },
+  {
+    "id": "bill-of-quantities-003",
+    "template": "bill-of-quantities",
+    "result": {
+      "project_name": "Synthetic project name 3",
+      "document_number": "Synthetic document number 3",
+      "line_items": [
+        {
+          "description": "Synthetic bill-of-quantities item 3",
+          "quantity": 2,
+          "unit_price": 10,
+          "amount": 20
+        }
+      ]
+    }
+  },
+  {
+    "id": "admission-form-001",
+    "template": "admission-form",
+    "result": {
+      "institution_name": "Synthetic institution name 1",
+      "applicant_name": "Synthetic applicant name 1",
+      "program": "Synthetic program 1",
+      "requested_start_term": "Synthetic requested start term 1"
+    }
+  },
+  {
+    "id": "admission-form-002",
+    "template": "admission-form",
+    "result": {
+      "institution_name": "Synthetic institution name 2",
+      "applicant_name": "Synthetic applicant name 2",
+      "program": "Synthetic program 2",
+      "requested_start_term": "Synthetic requested start term 2"
+    }
+  },
+  {
+    "id": "admission-form-003",
+    "template": "admission-form",
+    "result": {
+      "institution_name": "Synthetic institution name 3",
+      "applicant_name": "Synthetic applicant name 3",
+      "program": "Synthetic program 3",
+      "requested_start_term": "Synthetic requested start term 3"
+    }
+  },
+  {
+    "id": "tender-notice-001",
+    "template": "tender-notice",
+    "result": {
+      "notice_title": "Synthetic notice title 1",
+      "issuing_authority": "Synthetic issuing authority 1",
+      "tender_reference": "Synthetic tender reference 1",
+      "publication_date": "2025-02-14",
+      "submission_deadline": "2025-02-14",
+      "scope_summary": "Synthetic scope summary 1"
+    }
+  },
+  {
+    "id": "tender-notice-002",
+    "template": "tender-notice",
+    "result": {
+      "notice_title": "Synthetic notice title 2",
+      "issuing_authority": "Synthetic issuing authority 2",
+      "tender_reference": "Synthetic tender reference 2",
+      "publication_date": "2025-02-14",
+      "submission_deadline": "2025-02-14",
+      "scope_summary": "Synthetic scope summary 2"
+    }
+  },
+  {
+    "id": "tender-notice-003",
+    "template": "tender-notice",
+    "result": {
+      "notice_title": "Synthetic notice title 3",
+      "issuing_authority": "Synthetic issuing authority 3",
+      "tender_reference": "Synthetic tender reference 3",
+      "publication_date": "2025-02-14",
+      "submission_deadline": "2025-02-14",
+      "scope_summary": "Synthetic scope summary 3"
+    }
+  }
 ]

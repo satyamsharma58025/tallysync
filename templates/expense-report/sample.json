@@ -1,0 +1,16 @@
+{
+  "report_number": "Synthetic report number 1",
+  "employee_name": "Synthetic employee name 1",
+  "period_start": "2025-02-14",
+  "period_end": "2025-02-14",
+  "currency": "USD",
+  "total": 125.5,
+  "line_items": [
+    {
+      "description": "Synthetic expense-report item 1",
+      "quantity": 2,
+      "unit_price": 10,
+      "amount": 20
+    }
+  ]
+}

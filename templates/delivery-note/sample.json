@@ -1,0 +1,14 @@
+{
+  "delivery_number": "Synthetic delivery number 1",
+  "delivery_date": "2025-02-14",
+  "sender_name": "Synthetic sender name 1",
+  "receiver_name": "Synthetic receiver name 1",
+  "line_items": [
+    {
+      "description": "Synthetic delivery-note item 1",
+      "quantity": 2,
+      "unit_price": 10,
+      "amount": 20
+    }
+  ]
+}

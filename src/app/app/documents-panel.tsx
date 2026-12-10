@@ -48,6 +48,13 @@ type UploadCompletion = {
   document?: DocumentRow;
 };
 
+type ClassificationResponse = {
+  status?: "classified" | "needs_template";
+  selected?: { templateId: string; templateKey: string; version: number };
+  suggestions?: Array<{ templateKey: string; version: number }>;
+  error?: string;
+};
+
 let uploadSequence = 0;
 
 function displayDate(value: string) {
@@ -67,6 +74,9 @@ export function DocumentsPanel({ title }: { title: string }) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [autoDetect, setAutoDetect] = useState(false);
+  const [selectedTemplates, setSelectedTemplates] = useState<Record<string, string>>({});
+  const [startingExtraction, setStartingExtraction] = useState<string | null>(null);
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState("");
   const [templateFilter, setTemplateFilter] = useState("");
@@ -186,6 +196,48 @@ export function DocumentsPanel({ title }: { title: string }) {
       status: completion.duplicate ? "Duplicate already in workspace" : "Uploaded",
       progress: 100,
     });
+    if (!completion.duplicate && autoDetect) {
+      try {
+        updateUpload(id, { status: "Detecting document type", progress: 100 });
+        const classificationResponse = await fetch("/api/documents/classify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ documentId: initialization.documentId }),
+        });
+        const classification = await classificationResponse.json() as ClassificationResponse;
+        if (!classificationResponse.ok) {
+          throw new Error(classification.error ?? "Unable to classify document.");
+        }
+        if (classification.status === "needs_template") {
+          const suggestions = classification.suggestions?.map((item) => item.templateKey).join(", ");
+          updateUpload(id, {
+            status: suggestions ? `Needs template · suggestions: ${suggestions}` : "Needs template",
+            progress: 100,
+          });
+          return;
+        }
+        if (!classification.selected) throw new Error("Classifier returned no selected template.");
+        const extractionResponse = await fetch("/api/extractions", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            documentId: initialization.documentId,
+            templateId: classification.selected.templateId,
+          }),
+        });
+        const extraction = await extractionResponse.json() as { error?: string };
+        if (!extractionResponse.ok) {
+          throw new Error(extraction.error ?? "Unable to queue extraction.");
+        }
+        updateUpload(id, {
+          status: `Classified as ${classification.selected.templateKey}; extraction queued`,
+          progress: 100,
+        });
+      } catch (cause) {
+        const reason = cause instanceof Error ? cause.message : "Automatic detection failed.";
+        updateUpload(id, { status: `Uploaded; automatic detection failed: ${reason}`, progress: 100 });
+      }
+    }
   }
 
   async function addFiles(fileList: FileList | File[]) {
@@ -215,6 +267,30 @@ export function DocumentsPanel({ title }: { title: string }) {
       setError(cause instanceof Error ? cause.message : "Unable to refresh documents.");
     } finally {
       setUploading(false);
+    }
+  }
+
+  async function startExtraction(documentId: string) {
+    const templateId = selectedTemplates[documentId];
+    if (!templateId) {
+      setError("Choose a template before starting extraction.");
+      return;
+    }
+    setStartingExtraction(documentId);
+    setError(null);
+    try {
+      const response = await fetch("/api/extractions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ documentId, templateId }),
+      });
+      const result = await response.json() as { error?: string };
+      if (!response.ok) throw new Error(result.error ?? "Unable to start extraction.");
+      setReloadToken((current) => current + 1);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to start extraction.");
+    } finally {
+      setStartingExtraction(null);
     }
   }
 
@@ -252,6 +328,15 @@ export function DocumentsPanel({ title }: { title: string }) {
         <span>Drop files here or choose files to upload</span>
         <small>PDF, images, CSV or Excel · Up to 25 MB per file</small>
       </label>
+      <label className="auto-detect-option">
+        <input
+          type="checkbox"
+          checked={autoDetect}
+          disabled={uploading}
+          onChange={(event) => setAutoDetect(event.currentTarget.checked)}
+        />
+        Detect type automatically using the configured extraction provider
+      </label>
 
       {error && <p className="upload-error" role="alert">{error}</p>}
       {uploads.length > 0 && (
@@ -278,6 +363,7 @@ export function DocumentsPanel({ title }: { title: string }) {
               <option value="uploaded">Uploaded</option>
               <option value="queued">Queued</option>
               <option value="processing">Processing</option>
+              <option value="needs_template">Needs template</option>
               <option value="extracted">Extracted</option>
               <option value="needs_review">Needs review</option>
               <option value="approved">Approved</option>
@@ -321,6 +407,31 @@ export function DocumentsPanel({ title }: { title: string }) {
             <li key={document.id}>
               <div><strong>{document.name}</strong><span>{displayDate(document.createdAt)}</span></div>
               <span className={statusClass(document.status)}>{document.status.replaceAll("_", " ")}</span>
+              {document.status === "needs_template" && (
+                <span className="document-template-action">
+                  <select
+                    aria-label={`Template for ${document.name}`}
+                    value={selectedTemplates[document.id] ?? ""}
+                    onChange={(event) => setSelectedTemplates((current) => ({
+                      ...current,
+                      [document.id]: event.currentTarget.value,
+                    }))}
+                  >
+                    <option value="">Choose template</option>
+                    {templateOptions.map((template) => (
+                      <option key={template.id} value={template.id}>{template.key} · v{template.version}</option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    className="filter-reset"
+                    disabled={startingExtraction !== null}
+                    onClick={() => void startExtraction(document.id)}
+                  >
+                    {startingExtraction === document.id ? "Starting…" : "Extract"}
+                  </button>
+                </span>
+              )}
               {document.approvedRunId && (
                 <span className="export-format-links" aria-label="Export approved extraction">
                   {(["json", "csv", "xlsx"] as const).map((format) => (

@@ -1,0 +1,12 @@
+{
+  "project_name": "Synthetic project name 1",
+  "document_number": "Synthetic document number 1",
+  "line_items": [
+    {
+      "description": "Synthetic bill-of-quantities item 1",
+      "quantity": 2,
+      "unit_price": 10,
+      "amount": 20
+    }
+  ]
+}

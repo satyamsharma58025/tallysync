@@ -64,6 +64,7 @@ jobs:
           SELECT format('CREATE ROLE docflow_login LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD %L', :'app_password') \gexec
           SQL
       - run: npm run db:migrate
+      - run: npm run templates:check
       - run: npm run lint
       - run: npm run typecheck
       - run: npx playwright install --with-deps chromium
