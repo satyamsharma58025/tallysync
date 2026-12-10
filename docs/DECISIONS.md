@@ -16,3 +16,10 @@
 - `npm run eval` remains the snapshot-only, API-free CI gate. Its synthetic set now has 30 cases spanning three templates, scans, multi-page documents, multiple currencies and non-English text.
 - `npm run eval:live` uses the real Claude provider, runs the extraction pipeline for every case, and writes a dated, per-template precision/recall/F1 report to `eval/results/`. GitHub Actions supports manual dispatch and a nightly run; configure the `CLAUDE_API_KEY` repository secret before enabling it.
 - No live accuracy number is published yet: the API credential is not available in this development environment, so no provider call was made. Do not treat the committed snapshot metrics as live model accuracy.
+
+## Dependency audit
+
+- The 2026-12-10 audit identified two critical findings in the Vitest 3.x dependency tree (`tinypool` worker-options prototype-pollution/RCE and Vitest mock path-traversal/file-read issues); Vitest was upgraded to 5.1.2.
+- ExcelJS 4.4.0 pulled vulnerable `unzipper` (Zip Slip arbitrary file write) and older archiver dependencies; XLSX generation now uses `write-excel-file` instead.
+- Nodemailer 8.0.11 had multiple high-severity issues spanning URL/file access, recipient parsing, DNS/TLS credential isolation and denial-of-service. It was upgraded to 10.6.6. Auth.js currently declares an optional Nodemailer peer range ending at 8.x; the project retains the newer release and validates its MailHog magic-link flow in Playwright. Recheck this compatibility on Auth.js upgrades.
+- The post-change audit reports no high or critical findings. Eight moderate findings remain in the Drizzle Kit/esbuild migration tooling and `write-excel-file`'s archive/glob dependency chain; these are accepted for now because they are below the CI `--audit-level=high` threshold and replacing the migration tool or XLSX library for moderate-only findings would be a separate compatibility change. Reassess on dependency upgrades.

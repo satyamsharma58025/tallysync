@@ -55,6 +55,7 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - run: npm audit --audit-level=high
       - name: Create restricted app login
         run: |
           PGPASSWORD=local-admin-change-me psql -h localhost -U docflow_admin -d docflow -v app_password=local-app-change-me <<'SQL'

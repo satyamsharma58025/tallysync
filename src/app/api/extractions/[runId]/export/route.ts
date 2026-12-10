@@ -1,4 +1,4 @@
-import ExcelJS from "exceljs";
+import writeExcelFile from "write-excel-file/node";
 import { z } from "zod";
 import { and, asc, eq } from "drizzle-orm";
 import { AuthorizationError, requireRole } from "@/auth/authorization";
@@ -103,17 +103,18 @@ export async function GET(
       });
     }
 
-    const workbook = new ExcelJS.Workbook();
-    const worksheet = workbook.addWorksheet("Approved extraction");
-    worksheet.columns = [
-      { header: "Path", key: "path", width: 40 },
-      { header: "Value", key: "value", width: 60 },
-    ];
-    for (const field of fields) {
-      worksheet.addRow({ path: field.path, value: fieldDisplayValue(field.value) });
-    }
-    const bytes = await workbook.xlsx.writeBuffer();
-    return new Response(Buffer.from(bytes), {
+    const rows = fields.map((field) => ({
+      path: field.path,
+      value: fieldDisplayValue(field.value),
+    }));
+    const workbook = await writeExcelFile(rows, {
+      sheet: "Approved extraction",
+      columns: [
+        { header: "Path", value: (row) => row.path, width: 40 },
+        { header: "Value", value: (row) => row.value, width: 60 },
+      ],
+    }).toBuffer();
+    return new Response(new Uint8Array(workbook), {
       headers: {
         ...headers,
         "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
