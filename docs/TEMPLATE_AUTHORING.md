@@ -26,4 +26,4 @@ The custom builder creates a private versioned draft. It supports bounded scalar
 
 Owners and admins can export compatible workspace templates from the gallery as `tallysync.custom-template` JSON format version 1 and import that file into the current workspace. Import creates a new private draft version. The interchange format covers the custom builder's scalar, enum, nested-group, and repeating-table fields; other unsupported schema types cannot be exported through this format.
 
-Live Claude evaluation requires `CLAUDE_API_KEY` and is run separately with `npm run eval:live`. No live accuracy is implied by snapshot badges. Still deferred: template upgrade diffs and automatic re-evaluation, PDF splitting and boundary review, and ingestion channels.
+Live Claude evaluation requires `CLAUDE_API_KEY` and is run separately with `npm run eval:live`. No live accuracy is implied by snapshot badges. Still deferred: template upgrade diffs and automatic re-evaluation, automatic PDF boundary detection and boundary review, and ingestion channels. Manual PDF range splitting is documented in [INGESTION.md](./INGESTION.md).
