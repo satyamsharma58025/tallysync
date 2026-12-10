@@ -26,6 +26,7 @@
 - Approved extraction exports now use the lazy `download` connector for JSON, CSV, XLSX, and XML. XML values are escaped and CSV formulas are neutralized; on-demand exports are intentionally not queued as deliveries.
 - The webhook connector signs `timestamp.body` with HMAC-SHA256 and sends an idempotency key. Its HTTPS client resolves each target immediately before connecting, pins the vetted DNS address, rejects non-public IPv4/IPv6 (including mapped IPv4), disallows cross-origin redirects, and caps redirects, response bytes, and request time. Dry-run masks query values and all configured header values.
 - The REST connector uses the same SSRF-safe transport, supports API key, bearer, Basic, and OAuth2 client-credential authentication, and applies typed placeholders to valid JSON templates without `eval`. Authentication fields and JSON-encoded custom secret headers are write-only configuration fields; success is determined by configured HTTP statuses and optional JSON-path existence assertions. Connector responses deliberately omit raw bodies from delivery snapshots.
+- The email connector sends rendered plain-text results through tenant-configured SMTP, verifies SMTP connectivity, uses deterministic message IDs plus an idempotency header, and never includes message content in delivery response snapshots. Provider APIs, HTML templates, and original-file attachments remain deferred; SPF/DKIM deployment guidance belongs in the Stage 4 connector SDK documentation.
 
 ## Dependency audit
 

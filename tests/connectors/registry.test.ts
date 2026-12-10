@@ -59,5 +59,6 @@ describe("connector registry", () => {
     expect(connector.renderOutput).toBeTypeOf("function");
     expect((await connectorRegistry.get("webhook")).id).toBe("webhook");
     expect((await connectorRegistry.get("rest")).id).toBe("rest");
+    expect((await connectorRegistry.get("email")).id).toBe("email");
   });
 });

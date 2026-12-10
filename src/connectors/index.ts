@@ -13,4 +13,8 @@ export const connectorRegistry = new ConnectorRegistry([
     id: "rest",
     load: async () => (await import("./rest/index")).restConnector,
   },
+  {
+    id: "email",
+    load: async () => (await import("./email/index")).emailConnector,
+  },
 ]);

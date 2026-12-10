@@ -5,6 +5,7 @@ import {
   mergeConfiguredHeaders,
   parseSecretHeaders,
 } from "../http-headers";
+import { renderJsonTemplate } from "../template";
 import type { Connector } from "../types";
 import { redactUrlQuery, safeHttpClient } from "../webhook/safe-http";
 
@@ -57,62 +58,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-function getPath(value: unknown, path: string): { found: boolean; value?: unknown } {
-  let current = value;
-  for (const segment of path.split(".")) {
-    if (!isRecord(current) && !Array.isArray(current)) return { found: false };
-    if (!Object.hasOwn(current, segment)) return { found: false };
-    current = (current as Record<string, unknown>)[segment];
-  }
-  return { found: true, value: current };
-}
-
-function resolveTemplateValue(value: unknown, payload: unknown): unknown {
-  if (Array.isArray(value)) return value.map((child) => resolveTemplateValue(child, payload));
-  if (isRecord(value)) {
-    return Object.fromEntries(Object.entries(value).map(([key, child]) => [
-      key,
-      resolveTemplateValue(child, payload),
-    ]));
-  }
-  if (typeof value !== "string") return value;
-  const fullMatch = /^\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}$/.exec(value);
-  if (fullMatch) {
-    const resolved = getPath(payload, fullMatch[1]);
-    if (!resolved.found) {
-      throw new ConnectorError("REQUIRED_FIELD_MISSING", `Template source ${fullMatch[1]} is missing.`, false);
-    }
-    return resolved.value;
-  }
-  const interpolated = value.replace(/\{\{\s*([A-Za-z0-9_.-]+)\s*\}\}/g, (_token, path: string) => {
-    const resolved = getPath(payload, path);
-    if (!resolved.found) {
-      throw new ConnectorError("REQUIRED_FIELD_MISSING", `Template source ${path} is missing.`, false);
-    }
-    if (resolved.value !== null && typeof resolved.value === "object") {
-      throw new ConnectorError("TYPE_MISMATCH", `Template source ${path} must be a scalar value.`, false);
-    }
-    return resolved.value === null ? "" : String(resolved.value);
-  });
-  if (/\{\{|\}\}/.test(interpolated)) {
-    throw new ConnectorError("INVALID_MAPPING", "The REST body template contains an invalid placeholder.", false);
-  }
-  return interpolated;
-}
-
 export function renderRestBodyTemplate(template: string, payload: unknown) {
-  let parsedTemplate: unknown;
-  try {
-    parsedTemplate = JSON.parse(template);
-  } catch {
-    throw new ConnectorError("INVALID_MAPPING", "The REST body template must be valid JSON.", false);
-  }
-  const rendered = resolveTemplateValue(parsedTemplate, payload);
-  const body = JSON.stringify(rendered);
-  if (body === undefined) {
-    throw new ConnectorError("INVALID_MAPPING", "The REST body template did not produce JSON data.", false);
-  }
-  return body;
+  return renderJsonTemplate(template, payload);
 }
 
 function previewHeaders(headers: Record<string, string>, contentType: string) {
@@ -130,7 +77,14 @@ function assertResponsePath(body: string, path: string) {
   } catch {
     throw new ConnectorError("DESTINATION_REJECTED", "The response did not contain valid JSON.", false);
   }
-  if (!getPath(parsed, path).found) {
+  let current = parsed;
+  for (const segment of path.split(".")) {
+    if ((typeof current !== "object" || current === null) || !Object.hasOwn(current, segment)) {
+      throw new ConnectorError("DESTINATION_REJECTED", `The response is missing required field ${path}.`, false);
+    }
+    current = (current as Record<string, unknown>)[segment];
+  }
+  if (current === undefined) {
     throw new ConnectorError("DESTINATION_REJECTED", `The response is missing required field ${path}.`, false);
   }
 }
