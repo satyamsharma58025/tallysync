@@ -49,10 +49,26 @@ function requiredFieldIssues(
     }
   }
 
-  if (schema.type === "array" && Array.isArray(value) && schema.items) {
-    value.forEach((item, index) => {
-      issues.push(...requiredFieldIssues(item, schema.items, `${parentPath}[${index}]`));
-    });
+  if (schema.type === "array" && Array.isArray(value)) {
+    if (typeof schema.minItems === "number" && value.length < schema.minItems) {
+      issues.push({
+        path: parentPath,
+        severity: "error",
+        message: `At least ${schema.minItems} row(s) are required.`,
+      });
+    }
+    if (typeof schema.maxItems === "number" && value.length > schema.maxItems) {
+      issues.push({
+        path: parentPath,
+        severity: "error",
+        message: `No more than ${schema.maxItems} row(s) are allowed.`,
+      });
+    }
+    if (schema.items) {
+      value.forEach((item, index) => {
+        issues.push(...requiredFieldIssues(item, schema.items, `${parentPath}[${index}]`));
+      });
+    }
   }
 
   return issues;
@@ -70,7 +86,10 @@ export function runSelfChecks(data: unknown, template: ExtractionTemplate): Vali
       : [],
   );
   const schemaIssues = requiredFieldIssues(data, template.jsonSchema)
-    .filter((issue) => !configuredRequiredPaths.has(issue.path));
+    .filter((issue) => !(
+      configuredRequiredPaths.has(issue.path)
+      && issue.message === "Required value is missing."
+    ));
   return [...ruleIssues, ...schemaIssues];
 }
 

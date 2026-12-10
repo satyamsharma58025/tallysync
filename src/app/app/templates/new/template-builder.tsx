@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { templateFunctionGroups } from "@/templates/template-format";
 import type { ExtractedField, ValidationIssue } from "@/extraction/types";
@@ -29,6 +29,89 @@ function normalizedKey(value: string) {
   return value.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 64);
 }
 
+function updateAtPath(
+  fields: Field[],
+  path: number[],
+  update: (field: Field) => Field,
+): Field[] {
+  const [index, ...remaining] = path;
+  if (index === undefined || !fields[index]) return fields;
+  return fields.map((field, position) => {
+    if (position !== index) return field;
+    if (remaining.length === 0) return update(field);
+    return { ...field, children: updateAtPath(field.children ?? [], remaining, update) };
+  });
+}
+
+function removeAtPath(fields: Field[], path: number[]): Field[] {
+  const [index, ...remaining] = path;
+  if (index === undefined || !fields[index]) return fields;
+  if (remaining.length === 0) return fields.filter((_, position) => position !== index);
+  return fields.map((field, position) => position === index
+    ? { ...field, children: removeAtPath(field.children ?? [], remaining) }
+    : field);
+}
+
+function moveAtPath(fields: Field[], path: number[], direction: -1 | 1): Field[] {
+  const index = path.at(-1);
+  if (index === undefined) return fields;
+  if (path.length > 1) {
+    return updateAtPath(fields, path.slice(0, -1), (field) => ({
+      ...field,
+      children: moveAtPath(field.children ?? [], [index], direction),
+    }));
+  }
+  const target = index + direction;
+  if (target < 0 || target >= fields.length) return fields;
+  const reordered = [...fields];
+  [reordered[index], reordered[target]] = [reordered[target]!, reordered[index]!];
+  return reordered;
+}
+
+function fieldCount(fields: readonly Field[]): number {
+  return fields.reduce((count, field) => count + 1 + fieldCount(field.children ?? []), 0);
+}
+
+function nextFieldKey(fields: readonly Field[]) {
+  let number = fields.length + 1;
+  while (fields.some((field) => field.key === `field_${number}`)) number += 1;
+  return `field_${number}`;
+}
+
+function makeField(key: string, type: FieldType = "string"): Field {
+  return {
+    key,
+    type,
+    description: "",
+    required: false,
+    ...(type === "enum" ? { enumValues: ["option_1"] } : {}),
+    ...(type === "group" || type === "table"
+      ? { children: [{ ...initialField, key: "field_1", required: false }] }
+      : {}),
+  };
+}
+
+function defaultValueForField(field: Field): unknown {
+  if (field.type === "group") {
+    return Object.fromEntries((field.children ?? []).map((child) => [
+      child.key,
+      defaultValueForField(child),
+    ]));
+  }
+  if (field.type === "table") {
+    if (!field.required) return [];
+    return [Object.fromEntries((field.children ?? []).map((child) => [
+      child.key,
+      defaultValueForField(child),
+    ]))];
+  }
+  if (field.type === "number" || field.type === "integer") return 0;
+  if (field.type === "boolean") return false;
+  if (field.type === "enum") return field.enumValues?.[0] ?? "";
+  if (field.type === "date") return "2026-01-01";
+  return "example";
+}
+
 export function CustomTemplateBuilder() {
   const router = useRouter();
   const [title, setTitle] = useState("");
@@ -47,22 +130,25 @@ export function CustomTemplateBuilder() {
   const [saveAsExample, setSaveAsExample] = useState<Record<string, boolean>>({});
   const [testingSamples, setTestingSamples] = useState(false);
 
-  function updateField(index: number, patch: Partial<Field>) {
-    setFields((current) => current.map((field, position) =>
-      position === index ? { ...field, ...patch } : field));
+  function updateField(path: number[], patch: Partial<Field>) {
+    setFields((current) => updateAtPath(current, path, (field) => ({
+      ...field,
+      ...patch,
+    })));
   }
 
-  function moveField(index: number, direction: -1 | 1) {
+  function addField(parentPath: number[] = []) {
     setFields((current) => {
-      const target = index + direction;
-      if (target < 0 || target >= current.length) return current;
-      const reordered = [...current];
-      const currentField = reordered[index];
-      const targetField = reordered[target];
-      if (!currentField || !targetField) return current;
-      reordered[index] = targetField;
-      reordered[target] = currentField;
-      return reordered;
+      const siblings = parentPath.reduce<Field[] | undefined>((items, index) => {
+        const field = items?.[index];
+        return field?.children;
+      }, current) ?? (parentPath.length ? [] : current);
+      const child = makeField(nextFieldKey(siblings));
+      if (!parentPath.length) return [...current, child];
+      return updateAtPath(current, parentPath, (field) => ({
+        ...field,
+        children: [...(field.children ?? []), child],
+      }));
     });
   }
 
@@ -97,18 +183,10 @@ export function CustomTemplateBuilder() {
       setDescription(parsed.data.description);
       setGroup(parsed.data.functionGroup);
       setFields(parsed.data.fields);
-      setSample(JSON.stringify(Object.fromEntries(parsed.data.fields.map((field) => {
-        const value = field.type === "number" || field.type === "integer"
-          ? 0
-          : field.type === "boolean"
-            ? false
-            : field.type === "enum"
-              ? field.enumValues?.[0] ?? ""
-              : field.type === "date"
-                ? "2026-01-01"
-                : "example";
-        return [field.key, value];
-      })), null, 2));
+      setSample(JSON.stringify(Object.fromEntries(parsed.data.fields.map((field) => [
+        field.key,
+        defaultValueForField(field),
+      ])), null, 2));
       setMessage("AI proposal ready. Review and edit the fields and sample before saving.");
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to propose a template.");
@@ -178,6 +256,108 @@ export function CustomTemplateBuilder() {
     }
   }
 
+  function renderFieldList(
+    currentFields: Field[],
+    parentPath: number[] = [],
+    depth = 0,
+  ): ReactNode {
+    return (
+      <>
+        {currentFields.map((field, index) => {
+          const fieldPath = [...parentPath, index];
+          const isContainer = field.type === "group" || field.type === "table";
+          return (
+            <fieldset key={fieldPath.join(".")}>
+              <legend>{field.type === "table" ? "Repeating table" : isContainer ? "Group" : `Field ${index + 1}`}</legend>
+              <label>Field name
+                <input
+                  value={field.key}
+                  maxLength={64}
+                  onChange={(event) => updateField(fieldPath, { key: normalizedKey(event.target.value) })}
+                />
+              </label>
+              <label>Type
+                <select value={field.type} onChange={(event) => {
+                  const type = event.target.value as FieldType;
+                  updateField(fieldPath, {
+                    type,
+                    enumValues: type === "enum" ? field.enumValues ?? ["option_1"] : undefined,
+                    children: type === "group" || type === "table"
+                      ? field.children ?? [makeField("field_1")]
+                      : undefined,
+                  });
+                }}>
+                  {(["string", "number", "integer", "boolean", "date", "enum", "group", "table"] as const).map((type) =>
+                    <option
+                      key={type}
+                      value={type}
+                      disabled={(type === "group" || type === "table") && depth >= 2}
+                    >
+                      {type === "table" ? "repeating table" : type}
+                    </option>)}
+                </select>
+              </label>
+              {field.type === "enum" && (
+                <label>Allowed values (comma-separated)
+                  <input
+                    value={field.enumValues?.join(", ") ?? ""}
+                    onChange={(event) => updateField(fieldPath, {
+                      enumValues: event.target.value.split(",").map((value) => value.trim()).filter(Boolean),
+                    })}
+                  />
+                </label>
+              )}
+              <label>Description
+                <input
+                  value={field.description}
+                  maxLength={300}
+                  onChange={(event) => updateField(fieldPath, { description: event.target.value })}
+                />
+              </label>
+              <label className="custom-template-required">
+                <input
+                  type="checkbox"
+                  checked={field.required}
+                  onChange={(event) => updateField(fieldPath, { required: event.target.checked })}
+                />
+                Required
+              </label>
+              <div className="custom-template-order">
+                <button type="button" className="filter-reset" disabled={index === 0} onClick={() => setFields((current) => moveAtPath(current, fieldPath, -1))}>Move up</button>
+                <button type="button" className="filter-reset" disabled={index === currentFields.length - 1} onClick={() => setFields((current) => moveAtPath(current, fieldPath, 1))}>Move down</button>
+              </div>
+              {currentFields.length > 1 && (
+                <button
+                  type="button"
+                  className="filter-reset"
+                  onClick={() => setFields((current) => removeAtPath(current, fieldPath))}
+                >
+                  Remove field
+                </button>
+              )}
+              {isContainer && (
+                <div className="custom-template-field-list">
+                  <h3>{field.type === "table" ? "Repeating row fields" : "Group fields"}</h3>
+                  {renderFieldList(field.children ?? [], fieldPath, depth + 1)}
+                </div>
+              )}
+            </fieldset>
+          );
+        })}
+        {(parentPath.length === 0 || depth < 2) && (
+          <button
+            type="button"
+            className="filter-reset"
+            disabled={fieldCount(fields) >= 100}
+            onClick={() => addField(parentPath)}
+          >
+            {parentPath.length ? "Add nested field" : "Add field"}
+          </button>
+        )}
+      </>
+    );
+  }
+
   return (
     <section className="custom-template-builder">
       <div className="custom-template-fields">
@@ -198,49 +378,7 @@ export function CustomTemplateBuilder() {
         </label>
         <div className="custom-template-field-list">
           <h2>Fields</h2>
-          {fields.map((field, index) => (
-            <fieldset key={index}>
-              <legend>Field {index + 1}</legend>
-              <label>Field name
-                <input value={field.key} maxLength={64} onChange={(event) => updateField(index, { key: normalizedKey(event.target.value) })} />
-              </label>
-              <label>Type
-                <select value={field.type} onChange={(event) => {
-                  const type = event.target.value as FieldType;
-                  updateField(index, {
-                    type,
-                    enumValues: type === "enum" ? field.enumValues ?? ["option_1"] : undefined,
-                  });
-                }}>
-                  {(["string", "number", "integer", "boolean", "date", "enum"] as const).map((type) =>
-                    <option key={type} value={type}>{type}</option>)}
-                </select>
-              </label>
-              {field.type === "enum" && (
-                <label>Allowed values (comma-separated)
-                  <input
-                    value={field.enumValues?.join(", ") ?? ""}
-                    onChange={(event) => updateField(index, {
-                      enumValues: event.target.value.split(",").map((value) => value.trim()).filter(Boolean),
-                    })}
-                  />
-                </label>
-              )}
-              <label>Description
-                <input value={field.description} maxLength={300} onChange={(event) => updateField(index, { description: event.target.value })} />
-              </label>
-              <label className="custom-template-required">
-                <input type="checkbox" checked={field.required} onChange={(event) => updateField(index, { required: event.target.checked })} />
-                Required
-              </label>
-              <div className="custom-template-order">
-                <button type="button" className="filter-reset" disabled={index === 0} onClick={() => moveField(index, -1)}>Move up</button>
-                <button type="button" className="filter-reset" disabled={index === fields.length - 1} onClick={() => moveField(index, 1)}>Move down</button>
-              </div>
-              {fields.length > 1 && <button type="button" className="filter-reset" onClick={() => setFields((current) => current.filter((_, position) => position !== index))}>Remove field</button>}
-            </fieldset>
-          ))}
-          <button type="button" className="filter-reset" disabled={fields.length >= 100} onClick={() => setFields((current) => [...current, { ...initialField, key: `field_${current.length + 1}` }])}>Add field</button>
+          {renderFieldList(fields)}
         </div>
       </div>
       <div className="custom-template-sample">

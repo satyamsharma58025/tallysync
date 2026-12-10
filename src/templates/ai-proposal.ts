@@ -13,6 +13,38 @@ const responseSchema = z.object({
   })),
 });
 
+function proposalFieldSchema(depth: number): Record<string, unknown> {
+  const properties: Record<string, unknown> = {
+    key: { type: "string", pattern: "^[a-z][a-z0-9_]{0,63}$" },
+    type: {
+      type: "string",
+      enum: ["string", "number", "integer", "boolean", "date", "enum", "group", "table"],
+    },
+    description: { type: "string", maxLength: 300 },
+    required: { type: "boolean" },
+    enumValues: {
+      type: "array",
+      minItems: 1,
+      maxItems: 100,
+      items: { type: "string", minLength: 1, maxLength: 120 },
+    },
+  };
+  if (depth < 3) {
+    properties.children = {
+      type: "array",
+      minItems: 1,
+      maxItems: 100,
+      items: proposalFieldSchema(depth + 1),
+    };
+  }
+  return {
+    type: "object",
+    properties,
+    required: ["key", "type", "description", "required"],
+    additionalProperties: false,
+  };
+}
+
 const proposalJsonSchema = {
   type: "object",
   properties: {
@@ -23,23 +55,7 @@ const proposalJsonSchema = {
       type: "array",
       minItems: 1,
       maxItems: 100,
-      items: {
-        type: "object",
-        properties: {
-          key: { type: "string", pattern: "^[a-z][a-z0-9_]{0,63}$" },
-          type: { type: "string", enum: ["string", "number", "integer", "boolean", "date", "enum"] },
-          description: { type: "string", maxLength: 300 },
-          required: { type: "boolean" },
-          enumValues: {
-            type: "array",
-            minItems: 1,
-            maxItems: 100,
-            items: { type: "string", minLength: 1, maxLength: 120 },
-          },
-        },
-        required: ["key", "type", "description", "required"],
-        additionalProperties: false,
-      },
+      items: proposalFieldSchema(1),
     },
   },
   required: ["title", "description", "functionGroup", "fields"],

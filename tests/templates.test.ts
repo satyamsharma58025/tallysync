@@ -2,6 +2,7 @@ import { readFile, readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { validateExtractionRules } from "../src/extraction/validation";
+import { runSelfChecks } from "../src/extraction/checks";
 import {
   buildCustomTemplateSchema,
   customTemplateFromSchema,
@@ -234,5 +235,126 @@ describe("custom template guardrails", () => {
       required: ["payment_status"],
     });
     expect(converted).toEqual({ success: true, data: { ...request, fields: [enumField] } });
+  });
+
+  it("builds and validates nested groups and repeating table rows", () => {
+    const nestedTemplate = customTemplateRequestSchema.parse({
+      ...request,
+      fields: [
+        {
+          key: "supplier",
+          type: "group",
+          description: "Supplier details.",
+          required: true,
+          children: [
+            { key: "name", type: "string", description: "", required: true },
+            { key: "country", type: "string", description: "", required: false },
+          ],
+        },
+        {
+          key: "line_items",
+          type: "table",
+          description: "Invoice line items.",
+          required: true,
+          children: [
+            { key: "description", type: "string", description: "", required: true },
+            { key: "quantity", type: "integer", description: "", required: true },
+          ],
+        },
+      ],
+    });
+    const { jsonSchema } = buildCustomTemplateSchema(nestedTemplate);
+    expect(jsonSchema).toMatchObject({
+      properties: {
+        supplier: {
+          type: "object",
+          required: ["name"],
+          properties: { name: { type: "string" }, country: { type: "string" } },
+        },
+        line_items: {
+          type: "array",
+          maxItems: 1_000,
+          items: {
+            type: "object",
+            required: ["description", "quantity"],
+            properties: { quantity: { type: "integer" } },
+          },
+        },
+      },
+    });
+
+    expect(validateCustomTemplateSample({
+      supplier: { name: "Synthetic Supplies", country: "GB" },
+      line_items: [{ description: "Paper", quantity: 3 }],
+    }, nestedTemplate.fields)).toBe("");
+    expect(validateCustomTemplateSample({
+      supplier: { country: "GB" },
+      line_items: [{ description: "Paper", quantity: 3 }],
+    }, nestedTemplate.fields)).toContain('Required field "supplier.name" is missing.');
+    expect(validateCustomTemplateSample({
+      supplier: { name: "Synthetic Supplies" },
+      line_items: [{ description: "Paper", quantity: 3.5 }],
+    }, nestedTemplate.fields)).toContain('"line_items[0].quantity" must be an integer.');
+    const extractionTemplate = {
+      id: "custom",
+      key: "custom",
+      version: 1,
+      ...buildCustomTemplateSchema(nestedTemplate),
+    };
+    expect(runSelfChecks({
+      supplier: { name: "Synthetic Supplies" },
+      line_items: [],
+    }, extractionTemplate)).toContainEqual(expect.objectContaining({
+      path: "line_items",
+      message: "At least 1 row(s) are required.",
+    }));
+
+    const reimported = customTemplateFromSchema({
+      ...jsonSchema,
+      title: nestedTemplate.title,
+      description: nestedTemplate.description,
+      functionGroup: nestedTemplate.functionGroup,
+    });
+    expect(reimported).toEqual({ success: true, data: nestedTemplate });
+  });
+
+  it("rejects duplicate nested keys and excessive schema depth", () => {
+    const duplicateChild = customTemplateRequestSchema.safeParse({
+      ...request,
+      fields: [{
+        key: "supplier",
+        type: "group",
+        description: "",
+        required: false,
+        children: [
+          { key: "name", type: "string", description: "", required: false },
+          { key: "name", type: "string", description: "", required: false },
+        ],
+      }],
+    });
+    expect(duplicateChild.success).toBe(false);
+    const tooDeep = customTemplateRequestSchema.safeParse({
+      ...request,
+      fields: [{
+        key: "one",
+        type: "group",
+        description: "",
+        required: false,
+        children: [{
+          key: "two",
+          type: "group",
+          description: "",
+          required: false,
+          children: [{
+            key: "three",
+            type: "group",
+            description: "",
+            required: false,
+            children: [{ key: "four", type: "string", description: "", required: false }],
+          }],
+        }],
+      }],
+    });
+    expect(tooDeep.success).toBe(false);
   });
 });

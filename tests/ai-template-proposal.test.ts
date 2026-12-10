@@ -34,6 +34,41 @@ describe("custom template AI proposals", () => {
     });
   });
 
+  it("accepts AI-proposed nested groups and repeating table fields", async () => {
+    const nestedProposal = {
+      ...proposal,
+      fields: [
+        {
+          key: "supplier",
+          type: "group",
+          description: "Supplier details.",
+          required: true,
+          children: [
+            { key: "name", type: "string", description: "Supplier name.", required: true },
+          ],
+        },
+        {
+          key: "line_items",
+          type: "table",
+          description: "Invoice rows.",
+          required: true,
+          children: [
+            { key: "description", type: "string", description: "Item description.", required: true },
+            { key: "quantity", type: "integer", description: "Quantity.", required: true },
+          ],
+        },
+      ],
+    };
+    const fetcher: typeof fetch = async () => fetchResponse({
+      content: [{ type: "text", text: JSON.stringify(nestedProposal) }],
+    });
+
+    await expect(proposeCustomTemplate("Invoice with supplier and rows.", {
+      apiKey: "test-key",
+      fetcher,
+    })).resolves.toEqual(nestedProposal);
+  });
+
   it("rejects hostile descriptions, unsafe output and provider errors", async () => {
     const fetcher = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(fetchResponse({

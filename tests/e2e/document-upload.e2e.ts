@@ -355,6 +355,13 @@ test("signs in, uploads a document and detects a duplicate", async ({ page, requ
     await page.getByRole("button", { name: "Propose schema with AI" }).click();
     await expect(page.getByRole("status")).toContainText("AI proposal ready");
     await page.unroute("**/api/templates/propose");
+    await page.getByRole("button", { name: "Add field" }).click();
+    await page.getByLabel("Field name").nth(2).fill("line_items");
+    await page.getByLabel("Type").nth(2).selectOption("table");
+    await page.getByLabel("Field name").nth(3).fill("description");
+    await page.getByRole("button", { name: "Add nested field" }).click();
+    await page.getByLabel("Field name").nth(4).fill("quantity");
+    await page.getByLabel("Type").nth(4).selectOption("integer");
     await page.route("**/api/templates/test-samples", async (route) => route.fulfill({
       status: 200,
       contentType: "application/json",
@@ -400,7 +407,19 @@ test("signs in, uploads a document and detects a duplicate", async ({ page, requ
       from templates where tenant_id = ${user.default_tenant_id}
         and key = ${`smoke-custom-${runId.slice(0, 8)}`} order by version desc limit 1`;
     expect(customTemplate).toMatchObject({ version: 1, status: "draft" });
-    expect(JSON.stringify(customTemplate?.json_schema)).toContain('"total"');
+    expect(customTemplate?.json_schema).toMatchObject({
+      properties: {
+        line_items: {
+          type: "array",
+          items: {
+            properties: {
+              description: { type: "string" },
+              quantity: { type: "integer" },
+            },
+          },
+        },
+      },
+    });
     const [savedExample] = await admin`select source_text, expected_output
       from template_examples where template_id = (
         select id from templates where tenant_id = ${user.default_tenant_id}
