@@ -31,7 +31,7 @@ describe("connector credential encryption", () => {
   it("encrypts named fields, masks returned values and redacts log snapshots", () => {
     const key = randomBytes(32);
     const encrypted = encryptSecrets(
-      { apiKey: "api-secret", password: "p@ss", endpoint: "https://example.test" },
+      { apiKey: "api-secret", password: "p@ss", username: "basic-user", endpoint: "https://example.test" },
       key,
       "tenant-1",
       "connection-1",
@@ -39,11 +39,13 @@ describe("connector credential encryption", () => {
     expect(decryptSecrets(encrypted, key, "tenant-1", "connection-1")).toEqual({
       apiKey: "api-secret",
       password: "p@ss",
+      username: "basic-user",
       endpoint: "https://example.test",
     });
-    expect(maskSecrets({ apiKey: "api-secret", password: "p@ss" })).toEqual({
+    expect(maskSecrets({ apiKey: "api-secret", password: "p@ss", username: "basic-user" })).toEqual({
       apiKey: "********",
       password: "********",
+      username: "********",
     });
     expect(redactSecrets({
       headers: [{ authorization: "Bearer token", "X-API-Key": "secret", "content-type": "application/json" }],

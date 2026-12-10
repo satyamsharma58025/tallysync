@@ -9,4 +9,8 @@ export const connectorRegistry = new ConnectorRegistry([
     id: "webhook",
     load: async () => (await import("./webhook/index")).webhookConnector,
   },
+  {
+    id: "rest",
+    load: async () => (await import("./rest/index")).restConnector,
+  },
 ]);

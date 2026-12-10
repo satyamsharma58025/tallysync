@@ -1,14 +1,16 @@
 import { createHmac } from "node:crypto";
 import { z } from "zod";
 import { ConnectorError } from "../errors";
+import { addConnectorHeader, mergeConfiguredHeaders, parseSecretHeaders } from "../http-headers";
 import type { Connector } from "../types";
-import { createSafeHttpClient, safeHttpClient } from "./safe-http";
+import { createSafeHttpClient, redactUrlQuery, safeHttpClient } from "./safe-http";
 
 const webhookConfigSchema = z.object({
   url: z.string().url(),
-  signingSecret: z.string().min(1),
+  signingSecret: z.string().min(1).meta({ writeOnly: true }),
   bodyFormat: z.enum(["json", "xml"]).default("json"),
   headers: z.record(z.string(), z.string()).default({}),
+  secretHeadersJson: z.string().default("{}").meta({ writeOnly: true }),
 });
 
 type WebhookConfig = z.infer<typeof webhookConfigSchema>;
@@ -53,32 +55,6 @@ export function createWebhookSignature(body: string, signingSecret: string, time
   return createHmac("sha256", signingSecret).update(`${timestamp}.${body}`, "utf8").digest("hex");
 }
 
-function validateConfiguredHeaders(headers: Record<string, string>) {
-  const reserved = new Set([
-    "connection",
-    "content-length",
-    "host",
-    "transfer-encoding",
-    "x-idempotency-key",
-    "x-tallysync-signature",
-    "x-tallysync-timestamp",
-  ]);
-  for (const [name, value] of Object.entries(headers)) {
-    if (!/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/.test(name) || /[\r\n]/.test(value)) {
-      throw new ConnectorError("INVALID_MAPPING", "A configured request header is invalid.", false);
-    }
-    if (reserved.has(name.toLowerCase())) {
-      throw new ConnectorError("INVALID_MAPPING", "A configured request header is reserved.", false);
-    }
-  }
-}
-
-function safePreviewUrl(value: string) {
-  const target = new URL(value);
-  if (target.search) target.search = "?[REDACTED]";
-  return target.toString();
-}
-
 function previewHeaders(headers: Record<string, string>) {
   return Object.fromEntries(Object.keys(headers).map((name) => [name, "[REDACTED]"]));
 }
@@ -91,26 +67,33 @@ export function createWebhookConnector(client: SafeClient = safeHttpClient): Con
     authType: "none",
     configSchema: webhookConfigSchema,
     async test(config) {
-      validateConfiguredHeaders(config.headers);
+      mergeConfiguredHeaders(config.headers, parseSecretHeaders(config.secretHeadersJson));
       await client.validate(config.url);
-      return { status: "ok", message: "Webhook destination is reachable by DNS and passes URL policy." };
+      return { status: "ok", message: "Webhook URL resolves to permitted public addresses; no delivery was sent." };
     },
     async dryRun(payload, config) {
-      validateConfiguredHeaders(config.headers);
+      const requestHeaders = mergeConfiguredHeaders(
+        config.headers,
+        parseSecretHeaders(config.secretHeadersJson),
+      );
       await client.validate(config.url);
       const body = serializeBody(payload, config.bodyFormat);
+      addConnectorHeader(requestHeaders, "Content-Type", config.bodyFormat === "json" ? "application/json" : "application/xml");
+      addConnectorHeader(requestHeaders, "X-TallySync-Timestamp", "[UNIX_TIMESTAMP]");
+      addConnectorHeader(requestHeaders, "X-TallySync-Signature", "[HMAC_SHA256_REDACTED]");
+      addConnectorHeader(requestHeaders, "X-Idempotency-Key", "[IDEMPOTENCY_KEY]");
       const headers = {
-        ...previewHeaders(config.headers),
-        "Content-Type": config.bodyFormat === "json" ? "application/json" : "application/xml",
-        "X-TallySync-Timestamp": "[UNIX_TIMESTAMP]",
-        "X-TallySync-Signature": "[HMAC_SHA256_REDACTED]",
-        "X-Idempotency-Key": "[IDEMPOTENCY_KEY]",
+        ...previewHeaders(requestHeaders),
+        "content-type": config.bodyFormat === "json" ? "application/json" : "application/xml",
+        "x-tallysync-timestamp": "[UNIX_TIMESTAMP]",
+        "x-tallysync-signature": "[HMAC_SHA256_REDACTED]",
+        "x-idempotency-key": "[IDEMPOTENCY_KEY]",
       };
       return {
         supported: true,
         request: {
           method: "POST",
-          url: safePreviewUrl(config.url),
+          url: redactUrlQuery(config.url),
           headers,
           body,
         },
@@ -118,19 +101,20 @@ export function createWebhookConnector(client: SafeClient = safeHttpClient): Con
       };
     },
     async deliver(payload, config, context) {
-      validateConfiguredHeaders(config.headers);
+      const headers = mergeConfiguredHeaders(
+        config.headers,
+        parseSecretHeaders(config.secretHeadersJson),
+      );
       const body = serializeBody(payload, config.bodyFormat);
       const timestamp = Math.floor(Date.now() / 1000).toString();
       const signature = createWebhookSignature(body, config.signingSecret, timestamp);
+      addConnectorHeader(headers, "Content-Type", config.bodyFormat === "json" ? "application/json" : "application/xml");
+      addConnectorHeader(headers, "X-TallySync-Timestamp", timestamp);
+      addConnectorHeader(headers, "X-TallySync-Signature", `t=${timestamp},v1=${signature}`);
+      addConnectorHeader(headers, "X-Idempotency-Key", context.idempotencyKey);
       const response = await client.request(config.url, {
         method: "POST",
-        headers: {
-          ...config.headers,
-          "Content-Type": config.bodyFormat === "json" ? "application/json" : "application/xml",
-          "X-TallySync-Timestamp": timestamp,
-          "X-TallySync-Signature": `t=${timestamp},v1=${signature}`,
-          "X-Idempotency-Key": context.idempotencyKey,
-        },
+        headers,
         body,
         timeoutMs: 10_000,
         maxResponseBytes: 64 * 1024,
@@ -144,7 +128,6 @@ export function createWebhookConnector(client: SafeClient = safeHttpClient): Con
           response: {
             status: response.status,
             contentType: response.headers["content-type"],
-            body: response.body,
           },
           retryable: false,
         };

@@ -137,7 +137,7 @@ export function decryptSecrets(
   ]));
 }
 
-const secretNamePattern = /(?:secret|password|token|authorization|api[-_]?key|client[-_]?secret|credential|private[-_]?key)/i;
+const secretNamePattern = /(?:secret|password|token|authorization|api[-_]?key|client[-_]?secret|credential|private[-_]?key|username)/i;
 
 export function redactSecrets(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(redactSecrets);

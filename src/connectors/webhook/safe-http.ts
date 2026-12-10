@@ -143,6 +143,12 @@ export function assertSafeDestination(target: URL) {
   }
 }
 
+export function redactUrlQuery(value: string) {
+  const target = new URL(value);
+  if (target.search) target.search = "?[REDACTED]";
+  return target.toString();
+}
+
 async function resolvePublicAddresses(hostname: string): Promise<ResolvedAddress[]> {
   const records = isIP(hostname)
     ? [{ address: hostname, family: isIP(hostname) as 4 | 6 }]

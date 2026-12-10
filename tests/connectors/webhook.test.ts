@@ -123,6 +123,7 @@ describe("webhook connector", () => {
     signingSecret: "webhook-signing-secret",
     bodyFormat: "json" as const,
     headers: { "X-Tenant-Label": "sample" },
+    secretHeadersJson: "{}",
   };
 
   it("signs a timestamp and exact body with HMAC-SHA256", () => {
@@ -137,7 +138,7 @@ describe("webhook connector", () => {
 
   it("previews JSON/XML requests without exposing URL or header secrets and sends signed idempotent requests", async () => {
     const request = vi.fn(async (_url: string | URL, options: { headers: Record<string, string>; body?: string }) => {
-      expect(options.headers["X-TallySync-Signature"]).toMatch(/^t=\d+,v1=[a-f0-9]{64}$/);
+      expect(options.headers["x-tallysync-signature"]).toMatch(/^t=\d+,v1=[a-f0-9]{64}$/);
       return { status: 200, headers: { "x-request-id": "delivery-1", "content-type": "application/json" }, body: "ok" };
     });
     const client = {
@@ -146,23 +147,33 @@ describe("webhook connector", () => {
     } as unknown as ReturnType<typeof createSafeHttpClient>;
     const connector = createWebhookConnector(client);
     const payload = { runId: "run-1", fields: { total: 42, vendor: "A&B" } };
-    const preview = await connector.dryRun(payload, config);
+    const preview = await connector.dryRun(payload, {
+      ...config,
+      secretHeadersJson: JSON.stringify({ "X-Private-Credential": "custom-header-secret" }),
+    });
     expect(JSON.stringify(preview)).not.toContain("private-value");
     expect(JSON.stringify(preview)).not.toContain(config.signingSecret);
     expect(JSON.stringify(preview)).not.toContain("sample");
+    expect(JSON.stringify(preview)).not.toContain("custom-header-secret");
     expect(JSON.stringify(preview)).toContain("application/json");
 
     const xmlPreview = await connector.dryRun(payload, { ...config, bodyFormat: "xml" });
     expect(JSON.stringify(xmlPreview)).toContain("&amp;");
 
-    const delivered = await connector.deliver(payload, config, {
+    const deliveryConfig = {
+      ...config,
+      secretHeadersJson: JSON.stringify({ "X-Private-Credential": "custom-header-secret" }),
+    };
+    const delivered = await connector.deliver(payload, deliveryConfig, {
       idempotencyKey: "delivery-key",
       tenantId: "tenant-1",
       attempt: 1,
     });
     expect(delivered).toMatchObject({ status: "delivered", externalId: "delivery-1" });
+    expect(delivered.response).not.toHaveProperty("body");
     expect(request).toHaveBeenCalledOnce();
-    expect(request.mock.calls[0]?.[1].headers["X-Idempotency-Key"]).toBe("delivery-key");
+    expect(request.mock.calls[0]?.[1].headers["x-idempotency-key"]).toBe("delivery-key");
+    expect(request.mock.calls[0]?.[1].headers["x-private-credential"]).toBe("custom-header-secret");
   });
 
   it("maps retryable and terminal response failures to actionable connector errors", async () => {
