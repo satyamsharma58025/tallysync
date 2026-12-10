@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import {
-  Archive, Bell, Boxes, CircleGauge, FileStack, ListTree, Settings,
+  Archive, Bell, Boxes, CircleGauge, FileStack, ListTree, Send, Settings,
   TableProperties, Workflow, Cable, ScrollText,
 } from "lucide-react";
 import { APP_CONFIG } from "@/theme";
@@ -14,6 +14,7 @@ const navigation = [
   { name: "Workflows", href: "/app/workflows", icon: Workflow },
   { name: "Integrations", href: "/app/integrations", icon: Cable },
   { name: "Lookup tables", href: "/app/lookups", icon: ListTree },
+  { name: "Deliveries", href: "/app/deliveries", icon: Send },
   { name: "Analytics", href: "/app/analytics", icon: CircleGauge },
   { name: "Audit", href: "/app/audit", icon: ScrollText },
   { name: "Settings", href: "/app/settings", icon: Settings },
