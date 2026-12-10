@@ -25,6 +25,7 @@ export const envSchema = z.object({
   SMTP_FROM: z.string().min(3).optional(),
   CLAMAV_HOST: z.string().min(1).optional(),
   CLAMAV_PORT: z.coerce.number().int().min(1).max(65535).optional(),
+  SECRET_MASTER_KEY: z.string().min(32).optional(),
   CLAUDE_API_KEY: z.string().optional(),
   CLAUDE_MODEL: z.string().min(1).optional(),
 }).superRefine((values, context) => {

@@ -16,6 +16,7 @@ import {
   uuid,
   varchar,
 } from "drizzle-orm/pg-core";
+import type { EncryptedSecret, WrappedDataKey } from "../connectors/secrets";
 
 export const tenants = pgTable("tenants", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -245,7 +246,7 @@ export const connections = pgTable("connections", {
   connectorId: varchar("connector_id", { length: 120 }).notNull(),
   name: varchar("name", { length: 160 }).notNull(),
   config: jsonb("config").notNull().default({}),
-  encryptedSecrets: jsonb("encrypted_secrets").notNull().default({}),
+  encryptedSecrets: jsonb("encrypted_secrets").$type<Record<string, EncryptedSecret>>().notNull().default({}),
   status: varchar("status", { length: 24 }).notNull().default("active"),
   lastTestedAt: timestamp("last_tested_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -253,6 +254,20 @@ export const connections = pgTable("connections", {
   uniqueIndex("connections_tenant_id_id_idx").on(table.tenantId, table.id),
   index("connections_tenant_status_idx").on(table.tenantId, table.status),
   pgPolicy("connections_tenant_isolation", {
+    to: "docflow_app",
+    for: "all",
+    using: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,
+    withCheck: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,
+  }),
+]).enableRLS();
+
+export const tenantDataKeys = pgTable("tenant_data_keys", {
+  tenantId: uuid("tenant_id").primaryKey().references(() => tenants.id, { onDelete: "cascade" }),
+  wrappedKey: jsonb("wrapped_key").$type<WrappedDataKey>().notNull(),
+  version: integer("version").notNull().default(1),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, () => [
+  pgPolicy("tenant_data_keys_tenant_isolation", {
     to: "docflow_app",
     for: "all",
     using: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,

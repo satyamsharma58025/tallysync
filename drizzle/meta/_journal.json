@@ -50,6 +50,13 @@
       "when": 1796884596858,
       "tag": "0006_lethal_madripoor",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796885396950,
+      "tag": "0007_strange_taskmaster",
+      "breakpoints": true
     }
   ]
 }

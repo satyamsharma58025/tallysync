@@ -15,6 +15,7 @@ import {
   memberships,
   mappings,
   reviews,
+  tenantDataKeys,
   templates,
 } from "../src/db/schema";
 
@@ -61,6 +62,9 @@ describe.skipIf(!integration)("PostgreSQL tenant row security", () => {
     await owner`insert into memberships (user_id, tenant_id, role) values
       (${userA}, ${tenantA}, 'owner'),
       (${userB}, ${tenantB}, 'owner')`;
+    await owner`insert into tenant_data_keys (tenant_id, wrapped_key) values
+      (${tenantA}, '{"algorithm":"aes-256-gcm","iv":"a","tag":"a","ciphertext":"a"}'::jsonb),
+      (${tenantB}, '{"algorithm":"aes-256-gcm","iv":"b","tag":"b","ciphertext":"b"}'::jsonb)`;
     await owner`insert into documents (id, tenant_id, name, status, storage_key, sha256) values
       (${docA}, ${tenantA}, ${`a-${uniqueSuffix}`}, 'uploaded', ${`a/${docA}`}, ${"a".repeat(64)}),
       (${docB}, ${tenantB}, ${`b-${uniqueSuffix}`}, 'uploaded', ${`b/${docB}`}, ${"b".repeat(64)})`;
@@ -226,6 +230,7 @@ describe.skipIf(!integration)("PostgreSQL tenant row security", () => {
     await withTenant(tenantA, async (tx) => {
       expect(await tx.select().from(documents).where(eq(documents.id, docB))).toHaveLength(0);
       expect(await tx.select().from(memberships).where(eq(memberships.userId, userB))).toHaveLength(0);
+      expect(await tx.select().from(tenantDataKeys).where(eq(tenantDataKeys.tenantId, tenantB))).toHaveLength(0);
 
       const updated = await tx.update(documents)
         .set({ name: "tampered" })
@@ -264,6 +269,7 @@ describe.skipIf(!integration)("PostgreSQL tenant row security", () => {
       expect(await tx.select().from(reviews).where(eq(reviews.id, reviewB))).toHaveLength(0);
       expect(await tx.select().from(auditEvents).where(eq(auditEvents.id, auditB))).toHaveLength(0);
       expect(await tx.select().from(connections).where(eq(connections.id, connectionB))).toHaveLength(0);
+      expect(await tx.select().from(tenantDataKeys).where(eq(tenantDataKeys.tenantId, tenantB))).toHaveLength(0);
       expect(await tx.select().from(mappings).where(eq(mappings.id, mappingB))).toHaveLength(0);
       expect(await tx.select().from(deliveries).where(eq(deliveries.id, deliveryB))).toHaveLength(0);
       expect(await tx.select().from(deliveryEvents).where(eq(deliveryEvents.id, deliveryEventB))).toHaveLength(0);
