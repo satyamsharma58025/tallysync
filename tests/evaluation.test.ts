@@ -13,9 +13,9 @@ describe("extraction evaluation harness", () => {
     const predictions = JSON.parse(predictionsText) as Parameters<typeof scoreEvaluation>[1];
     const metrics = scoreEvaluation(benchmark, predictions);
 
-    expect(benchmark).toHaveLength(30);
+    expect(benchmark).toHaveLength(32);
     expect(metrics).toMatchObject({
-      truePositives: 227,
+      truePositives: 247,
       falsePositives: 0,
       falseNegatives: 0,
       precision: 1,

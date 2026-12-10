@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { buildExtractedFields, runSelfChecks } from "./checks";
 import { preprocessDocument } from "./preprocess";
+import { hasPromptInjectionIndicators } from "./prompt-safety";
 import type {
   DocumentInput,
   ExtractionProvider,
@@ -38,6 +39,13 @@ export async function executeExtraction(
   if (!evidence.success) throw new Error("Extraction provider returned invalid field evidence.");
 
   const issues: ValidationIssue[] = runSelfChecks(checked.data, template);
+  if (hasPromptInjectionIndicators(document.content)) {
+    issues.push({
+      path: "",
+      severity: "warning",
+      message: "Potential prompt-injection instructions detected in document content; content is treated as untrusted data.",
+    });
+  }
   if (classification.templateKey !== template.key) {
     issues.push({
       path: "",
