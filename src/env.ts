@@ -23,6 +23,8 @@ export const envSchema = z.object({
   SMTP_USER: z.string().optional(),
   SMTP_PASSWORD: z.string().optional(),
   SMTP_FROM: z.string().min(3).optional(),
+  CLAMAV_HOST: z.string().min(1).optional(),
+  CLAMAV_PORT: z.coerce.number().int().min(1).max(65535).optional(),
   CLAUDE_API_KEY: z.string().optional(),
   CLAUDE_MODEL: z.string().min(1).optional(),
 }).superRefine((values, context) => {
@@ -40,6 +42,13 @@ export const envSchema = z.object({
   requirePair(values.AUTH_MICROSOFT_ID, values.AUTH_MICROSOFT_SECRET, "AUTH_MICROSOFT_ID", "AUTH_MICROSOFT_SECRET");
   requirePair(values.SMTP_HOST, values.SMTP_FROM, "SMTP_HOST", "SMTP_FROM");
   requirePair(values.SMTP_USER, values.SMTP_PASSWORD, "SMTP_USER", "SMTP_PASSWORD");
+  if (values.CLAMAV_PORT && !values.CLAMAV_HOST) {
+    context.addIssue({
+      code: "custom",
+      path: ["CLAMAV_HOST"],
+      message: "CLAMAV_HOST is required when CLAMAV_PORT is configured.",
+    });
+  }
 
   const storageSettings = [
     values.S3_ENDPOINT,

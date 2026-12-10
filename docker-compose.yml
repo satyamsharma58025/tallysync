@@ -32,6 +32,10 @@ services:
   mailhog:
     image: mailhog/mailhog:latest
     ports: ["1025:1025", "8025:8025"]
+  clamav:
+    image: clamav/clamav:stable
+    profiles: ["antivirus"]
+    ports: ["127.0.0.1:3310:3310"]
 volumes:
   postgres_data:
   minio_data:

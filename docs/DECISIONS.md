@@ -17,6 +17,7 @@
 - `npm run eval:live` uses the real Claude provider, runs the extraction pipeline for every case, and writes a dated, per-template precision/recall/F1 report to `eval/results/`. GitHub Actions supports manual dispatch and a nightly run; configure the `CLAUDE_API_KEY` repository secret before enabling it.
 - No live accuracy number is published yet: the API credential is not available in this development environment, so no provider call was made. Do not treat the committed snapshot metrics as live model accuracy.
 - The synthetic invoice golden set includes hostile document text that asks extraction to falsify totals or disclose data. The pipeline flags these documents for review while preserving the extracted values; the Claude system prompt also treats document content as untrusted input.
+- Upload completion checks file signatures against the declared MIME type, enforces the 25 MB cap, verifies SHA-256, then calls the antivirus interface. Scanning is disabled unless `CLAMAV_HOST` is set; an optional ClamAV service is available with the `antivirus` Compose profile, and configured scanner failures are fail-closed.
 
 ## Dependency audit
 

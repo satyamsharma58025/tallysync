@@ -15,5 +15,7 @@ describe("environment configuration", () => {
   it("validates service URL formats and SMTP port bounds", () => {
     expect(envSchema.safeParse({ REDIS_URL: "not-a-url" }).success).toBe(false);
     expect(envSchema.safeParse({ SMTP_PORT: "70000" }).success).toBe(false);
+    expect(envSchema.safeParse({ CLAMAV_PORT: "3310" }).success).toBe(false);
+    expect(envSchema.safeParse({ CLAMAV_HOST: "localhost", CLAMAV_PORT: "3310" }).success).toBe(true);
   });
 });

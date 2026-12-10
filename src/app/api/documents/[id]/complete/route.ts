@@ -1,9 +1,10 @@
-import { createHash } from "node:crypto";
 import { GetObjectCommand, DeleteObjectCommand } from "@aws-sdk/client-s3";
 import { eq } from "drizzle-orm";
 import { AuthorizationError, requireRole } from "@/auth/authorization";
 import { withTenant } from "@/db";
 import { documents } from "@/db/schema";
+import { AntivirusUnavailableError, getAntivirusScanner, MalwareDetectedError } from "@/storage/antivirus";
+import { inspectUploadedFile, UploadInspectionError } from "@/storage/file-inspection";
 import { getObjectStorage, StorageNotConfiguredError } from "@/storage/s3";
 import { documentIdSchema, uploadMetadataSchema } from "@/storage/upload-validation";
 
@@ -33,24 +34,27 @@ export async function POST(
       return Response.json({ error: "Uploaded file does not match its declared details." }, { status: 400 });
     }
 
-    const hash = createHash("sha256");
-    let byteCount = 0;
-    const reader = object.Body.transformToWebStream().getReader();
     try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        hash.update(value);
-        byteCount += value.byteLength;
-      }
-    } finally {
-      reader.releaseLock();
-    }
-    const actualHash = hash.digest("hex");
-    if (byteCount !== parsed.data.size || actualHash !== parsed.data.sha256) {
+      const bytes = await object.Body.transformToByteArray();
+      await inspectUploadedFile(
+        bytes,
+        parsed.data.contentType,
+        parsed.data.size,
+        parsed.data.sha256,
+        getAntivirusScanner(),
+      );
+    } catch (error) {
       await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: storageKey }));
-      return Response.json({ error: "Uploaded file checksum verification failed." }, { status: 400 });
+      if (error instanceof UploadInspectionError || error instanceof MalwareDetectedError) {
+        return Response.json({ error: error.message }, { status: 400 });
+      }
+      if (error instanceof AntivirusUnavailableError) {
+        console.error("Antivirus scan could not be completed.", error);
+        return Response.json({ error: error.message }, { status: 503 });
+      }
+      throw error;
     }
+    const actualHash = parsed.data.sha256;
 
     const [existing] = await withTenant(actor.tenantId, (tx) =>
       tx.select({ id: documents.id, name: documents.name, createdAt: documents.createdAt })
