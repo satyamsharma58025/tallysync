@@ -355,6 +355,35 @@ test("signs in, uploads a document and detects a duplicate", async ({ page, requ
     await page.getByRole("button", { name: "Propose schema with AI" }).click();
     await expect(page.getByRole("status")).toContainText("AI proposal ready");
     await page.unroute("**/api/templates/propose");
+    await page.route("**/api/templates/test-samples", async (route) => route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        results: [{
+          name: "sample-invoice.pdf",
+          data: { document_number: "SYN-001", total: 42.5 },
+          fields: [{
+            path: "total",
+            value: 42.5,
+            confidence: 0.96,
+            page: 1,
+            bbox: [0.2, 0.3, 0.4, 0.35],
+            sourceText: "42.50",
+          }],
+          issues: [],
+          pageCount: 1,
+        }],
+      }),
+    }));
+    await page.getByLabel("Sample documents").setInputFiles({
+      name: "sample-invoice.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.from("%PDF-1.4\n% synthetic template sample\n%%EOF"),
+    });
+    await page.getByRole("button", { name: "Extract sample documents" }).click();
+    await expect(page.getByRole("status")).toContainText("Tested 1 sample document");
+    await expect(page.getByText("Field evidence and page coordinates")).toBeVisible();
+    await page.unroute("**/api/templates/test-samples");
     await page.getByLabel("Sample JSON").fill('{\n  "document_number": "SYN-001",\n  "total": 42.5\n}');
     await page.getByRole("button", { name: "Validate sample" }).click();
     await expect(page.getByRole("status")).toContainText("Sample matches");

@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { templateFunctionGroups } from "@/templates/template-format";
+import type { ExtractedField, ValidationIssue } from "@/extraction/types";
 import {
   customTemplateRequestSchema,
   validateCustomTemplateSample,
@@ -12,6 +13,13 @@ import {
 type Field = CustomTemplateField;
 type FieldType = Field["type"];
 type Group = (typeof templateFunctionGroups)[number];
+type TestedSample = {
+  name: string;
+  data: unknown;
+  fields: ExtractedField[];
+  issues: ValidationIssue[];
+  pageCount: number;
+};
 
 const initialField: Field = { key: "document_number", type: "string", description: "", required: true };
 
@@ -31,6 +39,9 @@ export function CustomTemplateBuilder() {
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
   const [proposing, setProposing] = useState(false);
+  const [sampleFiles, setSampleFiles] = useState<File[]>([]);
+  const [sampleResults, setSampleResults] = useState<TestedSample[]>([]);
+  const [testingSamples, setTestingSamples] = useState(false);
 
   function updateField(index: number, patch: Partial<Field>) {
     setFields((current) => current.map((field, position) =>
@@ -99,6 +110,26 @@ export function CustomTemplateBuilder() {
       setError(cause instanceof Error ? cause.message : "Unable to propose a template.");
     } finally {
       setProposing(false);
+    }
+  }
+
+  async function testSampleFiles() {
+    setError("");
+    setMessage("");
+    setTestingSamples(true);
+    try {
+      const body = new FormData();
+      body.append("template", JSON.stringify({ title, description, functionGroup: group, fields }));
+      for (const file of sampleFiles) body.append("files", file);
+      const response = await fetch("/api/templates/test-samples", { method: "POST", body });
+      const result = await response.json() as { results?: TestedSample[]; error?: string };
+      if (!response.ok) throw new Error(result.error ?? "Unable to test sample documents.");
+      setSampleResults(result.results ?? []);
+      setMessage(`Tested ${result.results?.length ?? 0} sample document(s). Review the extracted values and evidence.`);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to test sample documents.");
+    } finally {
+      setTestingSamples(false);
     }
   }
 
@@ -195,6 +226,50 @@ export function CustomTemplateBuilder() {
         <p>Correct your example values here. Saving creates a private, versioned draft.</p>
         <textarea aria-label="Sample JSON" value={sample} onChange={(event) => setSample(event.target.value)} />
         <button type="button" className="filter-reset" onClick={testSample}>Validate sample</button>
+        <label>Sample documents (1–3 files, max 25 MB each)
+          <input
+            aria-label="Sample documents"
+            type="file"
+            multiple
+            accept=".pdf,.jpg,.jpeg,.png,.tif,.tiff,.csv,application/pdf,image/jpeg,image/png,image/tiff,text/csv"
+            onChange={(event) => {
+              const files = Array.from(event.currentTarget.files ?? []);
+              setSampleFiles(files);
+              setSampleResults([]);
+              setError(files.length > 3
+                ? "Choose no more than three sample documents."
+                : files.some((file) => file.size > 25 * 1024 * 1024)
+                  ? "Each sample document must be no larger than 25 MB."
+                  : "");
+            }}
+          />
+        </label>
+        <button
+          type="button"
+          className="filter-reset"
+          disabled={testingSamples || sampleFiles.length < 1 || sampleFiles.length > 3
+            || sampleFiles.some((file) => file.size > 25 * 1024 * 1024)}
+          onClick={() => void testSampleFiles()}
+        >
+          {testingSamples ? "Testing samples…" : "Extract sample documents"}
+        </button>
+        {sampleResults.map((result) => (
+          <article className="template-sample-result" key={`${result.name}:${result.pageCount}`}>
+            <h3>{result.name}</h3>
+            <p>{result.pageCount} page(s)</p>
+            {result.issues.map((issue, index) => (
+              <p className={issue.severity === "error" ? "mapping-error" : "mapping-hint"} key={`${issue.path}:${index}`}>
+                {issue.message}
+              </p>
+            ))}
+            <h4>Extracted values</h4>
+            <pre>{JSON.stringify(result.data, null, 2)}</pre>
+            <details>
+              <summary>Field evidence and page coordinates</summary>
+              <pre>{JSON.stringify(result.fields, null, 2)}</pre>
+            </details>
+          </article>
+        ))}
         {sampleError && <p className="mapping-error" role="alert">{sampleError}</p>}
         {message && <p className="lookup-message" role="status">{message}</p>}
         {error && <p className="mapping-error" role="alert">{error}</p>}

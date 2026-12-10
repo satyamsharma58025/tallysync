@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { validateExtractionRules } from "../src/extraction/validation";
 import {
+  buildCustomTemplateSchema,
   customTemplateFromSchema,
   customTemplateInterchangeSchema,
   customTemplateRequestSchema,
@@ -177,6 +178,10 @@ describe("custom template guardrails", () => {
     const parsedRequest = customTemplateRequestSchema.parse({
       ...request,
       fields: [enumField],
+    });
+    expect(buildCustomTemplateSchema(parsedRequest).jsonSchema).toMatchObject({
+      properties: { payment_status: { type: "string", enum: ["open", "paid"] } },
+      required: ["payment_status"],
     });
     expect(validateCustomTemplateSample({ payment_status: "paid" }, parsedRequest.fields)).toBe("");
     expect(validateCustomTemplateSample({ payment_status: "unknown" }, parsedRequest.fields))

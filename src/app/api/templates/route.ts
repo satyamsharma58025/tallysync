@@ -3,7 +3,10 @@ import { and, desc, eq } from "drizzle-orm";
 import { AuthorizationError, requireRole } from "@/auth/authorization";
 import { withTenant } from "@/db";
 import { templates, tenants } from "@/db/schema";
-import { customTemplateRequestSchema } from "@/templates/custom-template";
+import {
+  buildCustomTemplateSchema,
+  customTemplateRequestSchema,
+} from "@/templates/custom-template";
 
 function templateKey(title: string) {
   const key = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 100);
@@ -19,34 +22,8 @@ export async function POST(request: Request) {
       return Response.json({ error: "Provide a title, description, group, and valid unique fields." }, { status: 400 });
     }
 
-    const { fields, ...details } = parsed.data;
-    const key = templateKey(details.title);
-    const properties = Object.fromEntries(fields.map((field) => {
-      const { key: fieldKey, type, description } = field;
-      const schemaType = type === "date" || type === "enum" ? "string" : type;
-      return [fieldKey, {
-        type: schemaType,
-        ...(type === "date" ? { format: "date" } : {}),
-        ...(type === "enum" ? { enum: field.enumValues } : {}),
-        description,
-      }];
-    }));
-    const required = fields.filter((field) => field.required).map((field) => field.key);
-    const jsonSchema = {
-      title: details.title,
-      description: details.description,
-      functionGroup: details.functionGroup,
-      type: "object",
-      properties,
-      required,
-      additionalProperties: false,
-    };
-    const rules = required.map((path) => ({
-      type: "required",
-      path,
-      severity: "error",
-      message: `${path.replaceAll("_", " ")} is required.`,
-    }));
+    const key = templateKey(parsed.data.title);
+    const { jsonSchema, rules } = buildCustomTemplateSchema(parsed.data);
 
     const created = await withTenant(actor.tenantId, async (tx) => {
       await tx.select({ id: tenants.id }).from(tenants)

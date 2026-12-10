@@ -55,6 +55,7 @@ export const customTemplateInterchangeSchema = z.object({
 }).strict();
 
 export type CustomTemplateField = z.infer<typeof customTemplateFieldSchema>;
+export type CustomTemplateRequest = z.infer<typeof customTemplateRequestSchema>;
 
 export function customTemplateFromSchema(jsonSchema: unknown) {
   if (!jsonSchema || typeof jsonSchema !== "object" || Array.isArray(jsonSchema)) {
@@ -106,6 +107,36 @@ export function customTemplateFromSchema(jsonSchema: unknown) {
   return parsed.success
     ? { success: true as const, data: parsed.data }
     : { success: false as const };
+}
+
+export function buildCustomTemplateSchema(template: CustomTemplateRequest) {
+  const properties = Object.fromEntries(template.fields.map((field) => {
+    const schemaType = field.type === "date" || field.type === "enum" ? "string" : field.type;
+    return [field.key, {
+      type: schemaType,
+      ...(field.type === "date" ? { format: "date" } : {}),
+      ...(field.type === "enum" ? { enum: field.enumValues } : {}),
+      description: field.description,
+    }];
+  }));
+  const required = template.fields.filter((field) => field.required).map((field) => field.key);
+  return {
+    jsonSchema: {
+      title: template.title,
+      description: template.description,
+      functionGroup: template.functionGroup,
+      type: "object",
+      properties,
+      required,
+      additionalProperties: false,
+    },
+    rules: required.map((path) => ({
+      type: "required",
+      path,
+      severity: "error",
+      message: `${path.replaceAll("_", " ")} is required.`,
+    })),
+  };
 }
 
 export function validateCustomTemplateSample(sample: unknown, fields: readonly CustomTemplateField[]) {
