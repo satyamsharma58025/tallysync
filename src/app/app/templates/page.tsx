@@ -8,6 +8,7 @@ import { withTenant } from "@/db";
 import { templates } from "@/db/schema";
 import { getLatestLiveTemplateAccuracy } from "@/templates/live-evaluation";
 import { templateFormatSchema } from "@/templates/template-format";
+import { diffTemplateVersions } from "@/templates/version-diff";
 import { TemplateGallery } from "./template-gallery";
 
 export const instant = false;
@@ -57,10 +58,32 @@ export default async function TemplatesPage() {
       key: templates.key,
       version: templates.version,
       jsonSchema: templates.jsonSchema,
+      rules: templates.rules,
       status: templates.status,
     }).from(templates).where(eq(templates.tenantId, actor.tenantId))
       .orderBy(desc(templates.createdAt)),
   );
+  const workspaceTemplateCards = workspaceTemplates.map((template) => {
+    const previous = workspaceTemplates
+      .filter((candidate) =>
+        candidate.key === template.key && candidate.version < template.version,
+      )
+      .sort((left, right) => right.version - left.version)[0];
+    return {
+      ...template,
+      versionDiff: previous
+        ? {
+          previousVersion: previous.version,
+          ...diffTemplateVersions(
+            previous.jsonSchema,
+            previous.rules,
+            template.jsonSchema,
+            template.rules,
+          ),
+        }
+        : null,
+    };
+  });
 
   return (
     <main className="app-content">
@@ -72,12 +95,13 @@ export default async function TemplatesPage() {
       </div>
       <TemplateGallery
         systemTemplates={systemTemplates}
-        workspaceTemplates={workspaceTemplates.map((template) => ({
+        workspaceTemplates={workspaceTemplateCards.map((template) => ({
           id: template.id,
           key: template.key,
           version: template.version,
           schema: template.jsonSchema,
           status: template.status,
+          versionDiff: template.versionDiff,
         }))}
         canManage={actor.role === "owner" || actor.role === "admin"}
       />

@@ -25,6 +25,11 @@ interface WorkspaceTemplate {
   version: number;
   schema: unknown;
   status: string;
+  versionDiff: {
+    previousVersion: number;
+    breaking: boolean;
+    changes: Array<{ details: string; breaking: boolean }>;
+  } | null;
 }
 
 interface TemplateGalleryProps {
@@ -208,6 +213,21 @@ export function TemplateGallery({
                   <summary>Preview schema</summary>
                   <pre>{JSON.stringify(template.schema, null, 2)}</pre>
                 </details>
+                {template.versionDiff && (
+                  <details>
+                    <summary>Diff from v{template.versionDiff.previousVersion}</summary>
+                    <p className="mapping-hint">
+                      {template.versionDiff.breaking ? "Breaking changes detected." : "No breaking changes detected."}
+                    </p>
+                    {template.versionDiff.changes.length
+                      ? <ul>{template.versionDiff.changes.map((change, index) => (
+                        <li key={`${index}:${change.details}`}>
+                          {change.details}{change.breaking ? " (breaking)" : ""}
+                        </li>
+                      ))}</ul>
+                      : <p className="mapping-hint">No schema or validation-rule changes.</p>}
+                  </details>
+                )}
                 {canManage && (
                   <button
                     type="button"

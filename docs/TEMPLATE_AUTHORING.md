@@ -25,6 +25,8 @@ The custom builder creates a private versioned draft. It supports bounded scalar
 
 Owners and admins can export compatible workspace templates from the gallery as `tallysync.custom-template` JSON format version 1 and import that file into the current workspace. Import creates a new private draft version. The interchange format covers the custom builder's scalar, enum, nested-group, and repeating-table fields; other unsupported schema types cannot be exported through this format.
 
+The gallery compares adjacent saved workspace versions and reports added, removed, renamed, type-changed, requiredness-changed fields and validation-rule changes, with a conservative breaking-change flag. Mappings already record the template ID and version they target, so a newer template version does not silently change a saved mapping. Automatic sample-set re-evaluation, system-template upgrade prompts, and blocking an upgrade based on an F1 drop are not implemented.
+
 Live Claude evaluation requires `CLAUDE_API_KEY`; the owner can run it locally with `CLAUDE_API_KEY=... npm run eval:live`. No live accuracy is implied by snapshot metrics. Per-document and per-template token counts and estimated cost are recorded in the dated report; default pricing estimates can be overridden with `CLAUDE_INPUT_USD_PER_MILLION` and `CLAUDE_OUTPUT_USD_PER_MILLION`.
 
 The workflow compares template F1 with `eval/live-baseline.json` and fails when an accepted template regresses by more than two points. After reviewing a live run, accept it intentionally with `npm run eval:accept-live -- YYYY-MM-DD`, then commit the updated baseline. New templates without an accepted baseline are reported as unbaselined until accepted.
