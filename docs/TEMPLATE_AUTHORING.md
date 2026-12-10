@@ -22,7 +22,7 @@ npm run eval
 
 System templates are read-only in the gallery. Owners and admins can add an active workspace copy or create a private draft; copies are tenant-scoped and receive the next version number. The gallery supports search, function-group filtering, schema/sample preview, and labels snapshot-derived badges explicitly. The current catalog has 25 templates, each with at least three synthetic evaluation documents.
 
-The custom builder creates a private versioned draft. It supports bounded fields with safe identifiers, descriptions, types, required flags and ordering, and validates a user-edited JSON sample before saving. Automatic classification is available as an opt-in upload action; it evaluates active templates, presents up to three suggestions below the confidence threshold, and queues extraction when a template is selected confidently.
+The custom builder creates a private versioned draft. It supports bounded fields with safe identifiers, descriptions, scalar types, enumerated string values, required flags and ordering, and validates a user-edited JSON sample before saving. Automatic classification is available as an opt-in upload action; it evaluates active templates, presents up to three suggestions below the confidence threshold, and queues extraction when a template is selected confidently.
 
 Owners and admins can export compatible workspace templates from the gallery as `tallysync.custom-template` JSON format version 1 and import that file into the current workspace. Import creates a new private draft version. The interchange format covers the custom builder's scalar fields; templates using arrays, enums, or other unsupported schema types cannot be exported through this format.
 

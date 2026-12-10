@@ -23,10 +23,11 @@ export async function POST(request: Request) {
     const key = templateKey(details.title);
     const properties = Object.fromEntries(fields.map((field) => {
       const { key: fieldKey, type, description } = field;
-      const schemaType = type === "date" ? "string" : type;
+      const schemaType = type === "date" || type === "enum" ? "string" : type;
       return [fieldKey, {
         type: schemaType,
         ...(type === "date" ? { format: "date" } : {}),
+        ...(type === "enum" ? { enum: field.enumValues } : {}),
         description,
       }];
     }));

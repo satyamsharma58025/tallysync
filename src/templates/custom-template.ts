@@ -8,10 +8,33 @@ const plainText = z.string().trim().refine((value) =>
 
 export const customTemplateFieldSchema = z.object({
   key: z.string().regex(/^[a-z][a-z0-9_]{0,63}$/),
-  type: z.enum(["string", "number", "integer", "boolean", "date"]),
+  type: z.enum(["string", "number", "integer", "boolean", "date", "enum"]),
   description: plainText.max(300),
   required: z.boolean(),
-}).strict();
+  enumValues: z.array(z.string().trim().min(1).max(120)).min(1).max(100).optional(),
+}).strict().superRefine((field, context) => {
+  if (field.type === "enum" && !field.enumValues) {
+    context.addIssue({
+      code: "custom",
+      path: ["enumValues"],
+      message: "Enum fields must define at least one allowed value.",
+    });
+  }
+  if (field.type !== "enum" && field.enumValues) {
+    context.addIssue({
+      code: "custom",
+      path: ["enumValues"],
+      message: "Only enum fields can define allowed values.",
+    });
+  }
+  if (field.enumValues && new Set(field.enumValues).size !== field.enumValues.length) {
+    context.addIssue({
+      code: "custom",
+      path: ["enumValues"],
+      message: "Enum values must be unique.",
+    });
+  }
+});
 
 export const customTemplateRequestSchema = z.object({
   title: z.string().trim().min(1).max(120),
@@ -47,8 +70,18 @@ export function customTemplateFromSchema(jsonSchema: unknown) {
       return { success: false as const };
     }
     const definition = property as Record<string, unknown>;
+    const enumValues = Array.isArray(definition.enum)
+      ? definition.enum.filter((value): value is string => typeof value === "string")
+      : undefined;
+    if (Array.isArray(definition.enum)
+      && (definition.type !== "string"
+        || !enumValues?.length
+        || enumValues.length !== definition.enum.length)) {
+      return { success: false as const };
+    }
     let type: CustomTemplateField["type"];
     if (definition.format === "date" && definition.type === "string") type = "date";
+    else if (definition.type === "string" && enumValues?.length) type = "enum";
     else if (definition.type === "string"
       || definition.type === "number"
       || definition.type === "integer"
@@ -59,6 +92,7 @@ export function customTemplateFromSchema(jsonSchema: unknown) {
       type,
       description: typeof definition.description === "string" ? definition.description : "",
       required: required.includes(key),
+      ...(type === "enum" && enumValues ? { enumValues } : {}),
     });
   }
   const parsed = customTemplateRequestSchema.safeParse({
@@ -91,6 +125,9 @@ export function validateCustomTemplateSample(sample: unknown, fields: readonly C
     }
     if (field.type === "boolean" && typeof value !== "boolean") {
       return `"${field.key}" must be true or false.`;
+    }
+    if (field.type === "enum" && (typeof value !== "string" || !field.enumValues?.includes(value))) {
+      return `"${field.key}" must match one of its allowed values.`;
     }
     if ((field.type === "string" || field.type === "date") && typeof value !== "string") {
       return `"${field.key}" must be text.`;

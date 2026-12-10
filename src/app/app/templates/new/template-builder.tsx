@@ -101,11 +101,27 @@ export function CustomTemplateBuilder() {
                 <input value={field.key} maxLength={64} onChange={(event) => updateField(index, { key: normalizedKey(event.target.value) })} />
               </label>
               <label>Type
-                <select value={field.type} onChange={(event) => updateField(index, { type: event.target.value as FieldType })}>
-                  {(["string", "number", "integer", "boolean", "date"] as const).map((type) =>
+                <select value={field.type} onChange={(event) => {
+                  const type = event.target.value as FieldType;
+                  updateField(index, {
+                    type,
+                    enumValues: type === "enum" ? field.enumValues ?? ["option_1"] : undefined,
+                  });
+                }}>
+                  {(["string", "number", "integer", "boolean", "date", "enum"] as const).map((type) =>
                     <option key={type} value={type}>{type}</option>)}
                 </select>
               </label>
+              {field.type === "enum" && (
+                <label>Allowed values (comma-separated)
+                  <input
+                    value={field.enumValues?.join(", ") ?? ""}
+                    onChange={(event) => updateField(index, {
+                      enumValues: event.target.value.split(",").map((value) => value.trim()).filter(Boolean),
+                    })}
+                  />
+                </label>
+              )}
               <label>Description
                 <input value={field.description} maxLength={300} onChange={(event) => updateField(index, { description: event.target.value })} />
               </label>

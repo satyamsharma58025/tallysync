@@ -165,4 +165,41 @@ describe("custom template guardrails", () => {
       properties: { ...schema.properties, table: { type: "array" } },
     }).success).toBe(false);
   });
+
+  it("supports bounded enum fields in saved schemas, samples, and interchange exports", () => {
+    const enumField = {
+      key: "payment_status",
+      type: "enum",
+      description: "Current payment status.",
+      required: true,
+      enumValues: ["open", "paid"],
+    };
+    const parsedRequest = customTemplateRequestSchema.parse({
+      ...request,
+      fields: [enumField],
+    });
+    expect(validateCustomTemplateSample({ payment_status: "paid" }, parsedRequest.fields)).toBe("");
+    expect(validateCustomTemplateSample({ payment_status: "unknown" }, parsedRequest.fields))
+      .toContain("must match one of its allowed values");
+    expect(customTemplateRequestSchema.safeParse({
+      ...request,
+      fields: [{ ...enumField, enumValues: [] }],
+    }).success).toBe(false);
+
+    const converted = customTemplateFromSchema({
+      title: request.title,
+      description: request.description,
+      functionGroup: request.functionGroup,
+      type: "object",
+      properties: {
+        payment_status: {
+          type: "string",
+          enum: ["open", "paid"],
+          description: enumField.description,
+        },
+      },
+      required: ["payment_status"],
+    });
+    expect(converted).toEqual({ success: true, data: { ...request, fields: [enumField] } });
+  });
 });
