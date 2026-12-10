@@ -379,23 +379,29 @@ test("signs in, uploads a document and detects a duplicate", async ({ page, requ
     await page.getByRole("button", { name: "Dry run destination request" }).click();
     await expect(page.getByText("Request preview (not sent)")).toBeVisible();
 
-    const [activeMapping] = await admin`select id from mappings
-      where tenant_id = ${user.default_tenant_id}
-        and connection_id = ${emailConnectionId}
-        and template_id = ${templateId}
-        and status = 'active' limit 1`;
-    if (!activeMapping?.id) throw new Error("Active email mapping was not found.");
+    const deliveryDocumentId = randomUUID();
+    const deliveryRunId = randomUUID();
+    await admin`insert into documents
+      (id, tenant_id, name, status, storage_key, sha256, metadata)
+      values (${deliveryDocumentId}, ${user.default_tenant_id}, 'delivery-trigger.pdf', 'needs_review',
+        ${`${user.default_tenant_id}/${deliveryDocumentId}`}, ${runId.replaceAll("-", "").padEnd(64, "0")},
+        '{"contentType":"application/pdf"}'::jsonb)`;
+    await admin`insert into extraction_runs
+      (id, tenant_id, document_id, template_id, template_version, provider, model, prompt_version, status)
+      values (${deliveryRunId}, ${user.default_tenant_id}, ${deliveryDocumentId}, ${templateId}, 1,
+        'mock', 'claude-sonnet-4-6', 'e2e-delivery', 'needs_review')`;
+    await admin`insert into extracted_fields
+      (tenant_id, run_id, path, value, confidence)
+      values (${user.default_tenant_id}, ${deliveryRunId}, 'total', '22.5'::jsonb, 0.95)`;
     const worker = startTestWorker();
     testWorker = worker.child;
     await worker.ready;
-    const redeliveryResponse = await page.context().request.post(
-      new URL(`/api/deliveries/mappings/${activeMapping.id}/redeliver`, authenticatedOrigin).toString(),
-      { data: { confirm: true } },
-    );
-    expect(redeliveryResponse.status()).toBe(202);
+    await page.goto(new URL(`/app/review/${deliveryRunId}`, authenticatedOrigin).toString());
+    await page.getByRole("button", { name: /Approve/ }).click();
+    await expect(page.getByRole("status")).toContainText("Approved");
     await expect.poll(async () => {
       const [delivery] = await admin`select status from deliveries
-        where tenant_id = ${user.default_tenant_id} and connection_id = ${emailConnectionId}
+        where tenant_id = ${user.default_tenant_id} and run_id = ${deliveryRunId}
         order by created_at desc limit 1`;
       return delivery?.status;
     }, { timeout: 20_000, intervals: [100, 250, 500] }).toBe("failed");
@@ -403,12 +409,12 @@ test("signs in, uploads a document and detects a duplicate", async ({ page, requ
       where id = ${emailConnectionId} and tenant_id = ${user.default_tenant_id}`;
     await expect.poll(async () => {
       const [delivery] = await admin`select status, attempts from deliveries
-        where tenant_id = ${user.default_tenant_id} and connection_id = ${emailConnectionId}
+        where tenant_id = ${user.default_tenant_id} and run_id = ${deliveryRunId}
         order by created_at desc limit 1`;
       return delivery?.status;
     }, { timeout: 20_000, intervals: [100, 250, 500] }).toBe("delivered");
     const [retriedDelivery] = await admin`select attempts from deliveries
-      where tenant_id = ${user.default_tenant_id} and connection_id = ${emailConnectionId}
+      where tenant_id = ${user.default_tenant_id} and run_id = ${deliveryRunId}
       order by created_at desc limit 1`;
     expect(retriedDelivery?.attempts).toBeGreaterThanOrEqual(2);
     const mailhogResponse = await request.get("http://127.0.0.1:8025/api/v2/messages");
