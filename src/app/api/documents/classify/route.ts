@@ -1,5 +1,5 @@
 import { GetObjectCommand } from "@aws-sdk/client-s3";
-import { and, eq, isNull, or } from "drizzle-orm";
+import { and, eq, isNull, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { AuthorizationError, requireRole } from "@/auth/authorization";
 import { withTenant } from "@/db";
@@ -72,7 +72,10 @@ export async function POST(request: Request) {
     }));
     if (!extractionTemplates.length) {
       await withTenant(actor.tenantId, (tx) =>
-        tx.update(documents).set({ status: "needs_template" })
+        tx.update(documents).set({
+          status: "needs_template",
+          metadata: sql`${documents.metadata} || '{"classificationSuggestions":[]}'::jsonb`,
+        })
           .where(eq(documents.id, document.id)),
       );
       return Response.json({ status: "needs_template", suggestions: [] });
@@ -105,7 +108,12 @@ export async function POST(request: Request) {
     );
     if (result.status === "needs_template") {
       await withTenant(actor.tenantId, (tx) =>
-        tx.update(documents).set({ status: "needs_template" })
+        tx.update(documents).set({
+          status: "needs_template",
+          metadata: sql`${documents.metadata} || ${JSON.stringify({
+            classificationSuggestions: result.suggestions,
+          })}::jsonb`,
+        })
           .where(eq(documents.id, document.id)),
       );
     }

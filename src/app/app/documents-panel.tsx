@@ -10,6 +10,12 @@ type DocumentRow = {
   name: string;
   status: string;
   createdAt: string;
+  classificationSuggestions?: Array<{
+    templateId: string;
+    templateKey: string;
+    version: number;
+    confidence: number;
+  }>;
   approvedRunId: string | null;
 };
 
@@ -411,7 +417,7 @@ export function DocumentsPanel({ title }: { title: string }) {
                 <span className="document-template-action">
                   <select
                     aria-label={`Template for ${document.name}`}
-                    value={selectedTemplates[document.id] ?? ""}
+                    value={selectedTemplates[document.id] ?? document.classificationSuggestions?.[0]?.templateId ?? ""}
                     onChange={(event) => setSelectedTemplates((current) => ({
                       ...current,
                       [document.id]: event.currentTarget.value,
@@ -430,6 +436,13 @@ export function DocumentsPanel({ title }: { title: string }) {
                   >
                     {startingExtraction === document.id ? "Starting…" : "Extract"}
                   </button>
+                  {document.classificationSuggestions && document.classificationSuggestions.length > 0 && (
+                    <small>
+                      Suggested: {document.classificationSuggestions
+                        .map((suggestion) => `${suggestion.templateKey} (${Math.round(suggestion.confidence * 100)}%)`)
+                        .join(", ")}
+                    </small>
+                  )}
                 </span>
               )}
               {document.approvedRunId && (

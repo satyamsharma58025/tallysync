@@ -6,8 +6,11 @@ import {
   Settings, TableProperties, Workflow,
 } from "lucide-react";
 import { AuthorizationError, requireRole } from "@/auth/authorization";
+import { connectorRegistry } from "@/connectors";
+import { connectorConfigJsonSchema } from "@/connectors/types";
 import { withTenant } from "@/db";
 import { auditEvents, connections } from "@/db/schema";
+import { IntegrationSetup } from "../integrations/integration-setup";
 
 export const instant = false;
 
@@ -98,12 +101,27 @@ export default async function WorkspaceSection({
         .where(eq(connections.tenantId, actor.tenantId))
         .orderBy(connections.name),
     );
+    const connectorCatalog = actor.role === "owner" || actor.role === "admin"
+      ? await Promise.all(connectorRegistry.list().map(async (id) => {
+        const connector = await connectorRegistry.get(id);
+        return {
+          id: connector.id,
+          name: connector.name,
+          category: connector.category,
+          authType: connector.authType,
+          configSchema: connectorConfigJsonSchema(connector),
+        };
+      }))
+      : [];
 
     return (
       <main className="app-content">
         <div className="app-heading">
           <div><p>PRIMARY WORKSPACE</p><h1>{page.title}</h1></div>
         </div>
+        {(actor.role === "owner" || actor.role === "admin") && (
+          <IntegrationSetup connectors={connectorCatalog} />
+        )}
         {existingConnections.length ? (
           <section className="connection-list">
             {existingConnections.map((connection) => (
@@ -120,7 +138,7 @@ export default async function WorkspaceSection({
           <section className="app-empty">
             <span className="empty-icon"><Icon size={26} /></span>
             <h2>{page.action}</h2>
-            <p>{page.description} Connection setup is not available yet.</p>
+            <p>{page.description}</p>
           </section>
         )}
       </main>

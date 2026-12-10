@@ -79,6 +79,7 @@ export async function GET(request: Request) {
         name: documents.name,
         status: documents.status,
         createdAt: documents.createdAt,
+        classificationSuggestions: sql<unknown>`coalesce(${documents.metadata}->'classificationSuggestions', '[]'::jsonb)`,
         approvedRunId: sql<string | null>`(
           select ${extractionRuns.id}
           from ${extractionRuns}

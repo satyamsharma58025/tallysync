@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
 import postgres from "postgres";
@@ -26,7 +27,61 @@ function extractMagicLink(message: MailMessage) {
   return content.match(/https?:\/\/[^\s"<>]*\/api\/auth\/callback\/nodemailer[^\s"<>]*/)?.[0];
 }
 
+function startTestWorker() {
+  const child = spawn(process.execPath, [
+    "--conditions=react-server",
+    "--import=tsx",
+    "worker/index.ts",
+  ], {
+    cwd: process.cwd(),
+    env: process.env,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let output = "";
+  const ready = new Promise<void>((resolve, reject) => {
+    let settled = false;
+    const timeout = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      reject(new Error(`Worker readiness timed out. ${output}`));
+    }, 20_000);
+    const onOutput = (chunk: Buffer) => {
+      output += chunk.toString();
+      if (!output.includes("Connector delivery worker is ready.") || settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      resolve();
+    };
+    child.stdout.on("data", onOutput);
+    child.stderr.on("data", onOutput);
+    child.once("error", (error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      reject(error);
+    });
+    child.once("exit", (code) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      reject(new Error(`Worker exited before readiness with code ${code}. ${output}`));
+    });
+  });
+  return { child, ready };
+}
+
+async function stopTestWorker(child: ReturnType<typeof startTestWorker>["child"]) {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
+  child.kill("SIGTERM");
+  await Promise.race([
+    exited,
+    new Promise<void>((resolve) => setTimeout(resolve, 10_000)),
+  ]);
+}
+
 test("signs in, uploads a document and detects a duplicate", async ({ page, request }) => {
+  test.setTimeout(90_000);
   const email = `smoke-${Date.now()}@example.test`;
   await page.goto("/sign-in");
   await page.getByLabel("Email address").fill(email);
@@ -70,7 +125,9 @@ test("signs in, uploads a document and detects a duplicate", async ({ page, requ
   if (!process.env.DATABASE_ADMIN_URL) throw new Error("Admin database connection is unavailable.");
   const runId = randomUUID();
   const templateId = randomUUID();
-  const connectionId = randomUUID();
+  let connectionId = "";
+  let emailConnectionId = "";
+  let testWorker: ReturnType<typeof startTestWorker>["child"] | undefined;
   const admin = postgres(process.env.DATABASE_ADMIN_URL, { max: 1 });
   try {
     const [user] = await admin`select id, default_tenant_id from users where email = ${email}`;
@@ -198,10 +255,53 @@ test("signs in, uploads a document and detects a duplicate", async ({ page, requ
     expect(JSON.stringify(persisted?.review_corrections)).toContain('"path":"total"');
     expect(JSON.stringify(persisted?.audit_payload)).toContain('"to":9.5');
 
-    await admin`insert into connections
-      (id, tenant_id, connector_id, name, config, encrypted_secrets)
-      values (${connectionId}, ${user.default_tenant_id}, 'download', 'Smoke export',
-        '{}'::jsonb, '{}'::jsonb)`;
+    await page.goto(new URL("/app/integrations", authenticatedOrigin).toString());
+    await page.getByLabel("Connector").selectOption("download");
+    await page.getByLabel("Connection name").fill("Smoke export");
+    await page.getByLabel("Configuration JSON").fill("{}");
+    await page.getByRole("button", { name: "Create destination" }).click();
+    await expect(page.getByRole("status")).toContainText("Destination created");
+    const [createdConnection] = await admin`select id from connections
+      where tenant_id = ${user.default_tenant_id} and name = 'Smoke export'
+      order by created_at desc limit 1`;
+    if (!createdConnection?.id) throw new Error("Created connection was not found.");
+    connectionId = createdConnection.id;
+    const signingSecret = `synthetic-signing-secret-${runId}`;
+    await page.getByLabel("Connector").selectOption("webhook");
+    await page.getByLabel("Connection name").fill("Smoke webhook");
+    await page.getByLabel("Configuration JSON").fill(JSON.stringify({
+      url: "https://destination.example.test/hook",
+      signingSecret,
+    }));
+    await page.getByRole("button", { name: "Create destination" }).click();
+    await expect(page.getByRole("status")).toContainText("Destination created");
+    const [protectedConnection] = await admin`select config, encrypted_secrets from connections
+      where tenant_id = ${user.default_tenant_id} and name = 'Smoke webhook'
+      order by created_at desc limit 1`;
+    expect(protectedConnection?.config).toMatchObject({
+      url: "https://destination.example.test/hook",
+      bodyFormat: "json",
+    });
+    expect(JSON.stringify(protectedConnection?.encrypted_secrets)).not.toContain(signingSecret);
+    expect(JSON.stringify(protectedConnection?.encrypted_secrets)).toContain('"signingSecret"');
+    await page.getByLabel("Connector").selectOption("email");
+    await page.getByLabel("Connection name").fill("Smoke email");
+    await page.getByLabel("Configuration JSON").fill(JSON.stringify({
+      host: "127.0.0.1",
+      port: 1026,
+      from: "no-reply@example.test",
+      recipients: ["recipient@example.test"],
+      subjectTemplate: "{{fields.subject}}",
+      textTemplate: "{{fields.text}}",
+    }));
+    await page.getByRole("button", { name: "Create destination" }).click();
+    await expect(page.getByRole("status")).toContainText("Destination created");
+    const [emailConnection] = await admin`select id from connections
+      where tenant_id = ${user.default_tenant_id} and name = 'Smoke email'
+      order by created_at desc limit 1`;
+    if (!emailConnection?.id) throw new Error("Created email connection was not found.");
+    emailConnectionId = emailConnection.id;
+
     await page.goto(new URL(`/app/integrations/${connectionId}/mapping?templateId=${templateId}`, authenticatedOrigin).toString());
     await page.getByRole("button", { name: "Test connection" }).click();
     await expect(page.getByRole("status")).toContainText("A health check is scheduled every six hours");
@@ -241,7 +341,63 @@ test("signs in, uploads a document and detects a duplicate", async ({ page, requ
         and key = ${`smoke-custom-${runId.slice(0, 8)}`} order by version desc limit 1`;
     expect(customTemplate).toMatchObject({ version: 1, status: "draft" });
     expect(JSON.stringify(customTemplate?.json_schema)).toContain('"total"');
+
+    await page.goto(new URL(`/app/integrations/${emailConnectionId}/mapping?templateId=${templateId}`, authenticatedOrigin).toString());
+    await page.getByRole("button", { name: "total", exact: true }).click();
+    await page.getByRole("button", { name: /^subject/ }).click();
+    await page.getByRole("button", { name: "total", exact: true }).click();
+    await page.getByRole("button", { name: /^text/ }).click();
+    await page.getByLabel("Transform type for subject").selectOption("numberFormat");
+    await page.getByLabel("Transform type for text").selectOption("numberFormat");
+    await page.getByRole("button", { name: "Save as new version" }).click();
+    await expect(page.getByText("Saved draft v1")).toBeVisible();
+    page.on("dialog", (dialog) => void dialog.accept());
+    await page.getByRole("button", { name: "Activate", exact: true }).click();
+    await expect(page.getByRole("status")).toContainText("Mapping v1 is now active");
+    await page.getByRole("button", { name: "Preview last 5 approved runs" }).click();
+    await page.getByRole("button", { name: "Dry run destination request" }).click();
+    await expect(page.getByText("Request preview (not sent)")).toBeVisible();
+
+    const [activeMapping] = await admin`select id from mappings
+      where tenant_id = ${user.default_tenant_id}
+        and connection_id = ${emailConnectionId}
+        and template_id = ${templateId}
+        and status = 'active' limit 1`;
+    if (!activeMapping?.id) throw new Error("Active email mapping was not found.");
+    const worker = startTestWorker();
+    testWorker = worker.child;
+    await worker.ready;
+    const redeliveryResponse = await page.context().request.post(
+      new URL(`/api/deliveries/mappings/${activeMapping.id}/redeliver`, authenticatedOrigin).toString(),
+      { data: { confirm: true } },
+    );
+    expect(redeliveryResponse.status()).toBe(202);
+    await expect.poll(async () => {
+      const [delivery] = await admin`select status from deliveries
+        where tenant_id = ${user.default_tenant_id} and connection_id = ${emailConnectionId}
+        order by created_at desc limit 1`;
+      return delivery?.status;
+    }, { timeout: 20_000, intervals: [100, 250, 500] }).toBe("failed");
+    await admin`update connections set config = jsonb_set(config, '{port}', '1025'::jsonb)
+      where id = ${emailConnectionId} and tenant_id = ${user.default_tenant_id}`;
+    await expect.poll(async () => {
+      const [delivery] = await admin`select status, attempts from deliveries
+        where tenant_id = ${user.default_tenant_id} and connection_id = ${emailConnectionId}
+        order by created_at desc limit 1`;
+      return delivery?.status;
+    }, { timeout: 20_000, intervals: [100, 250, 500] }).toBe("delivered");
+    const [retriedDelivery] = await admin`select attempts from deliveries
+      where tenant_id = ${user.default_tenant_id} and connection_id = ${emailConnectionId}
+      order by created_at desc limit 1`;
+    expect(retriedDelivery?.attempts).toBeGreaterThanOrEqual(2);
+    const mailhogResponse = await request.get("http://127.0.0.1:8025/api/v2/messages");
+    expect(mailhogResponse.ok()).toBe(true);
+    expect(JSON.stringify(await mailhogResponse.json())).toContain("recipient@example.test");
+    await page.goto(new URL("/app/deliveries", authenticatedOrigin).toString());
+    await expect(page.getByRole("button", { name: /Smoke email/ })).toBeVisible();
+    await expect(page.getByText("delivered", { exact: true }).last()).toBeVisible();
   } finally {
+    if (testWorker) await stopTestWorker(testWorker);
     await getConnectionHealthQueue().removeJobScheduler(`connection-health-${connectionId}`);
     await closeConnectionHealthQueue();
     await closeRedisConnection();
