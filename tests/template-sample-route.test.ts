@@ -84,6 +84,8 @@ describe("custom template sample extraction route", () => {
     const body = await response.json() as {
       results: Array<{
         name: string;
+        sourceHash: string;
+        sourceText: string;
         data: unknown;
         fields: Array<Record<string, unknown>>;
         pageCount: number;
@@ -91,6 +93,8 @@ describe("custom template sample extraction route", () => {
     };
     expect(body.results[0]).toMatchObject({
       name: "sample.pdf",
+      sourceHash: expect.stringMatching(/^[a-f0-9]{64}$/),
+      sourceText: "42.50",
       data: { document_number: "SYN-001", total: 42.5 },
       pageCount: 1,
     });

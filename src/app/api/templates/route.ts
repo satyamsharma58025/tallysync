@@ -2,10 +2,10 @@ import { randomUUID } from "node:crypto";
 import { and, desc, eq } from "drizzle-orm";
 import { AuthorizationError, requireRole } from "@/auth/authorization";
 import { withTenant } from "@/db";
-import { templates, tenants } from "@/db/schema";
+import { templateExamples, templates, tenants } from "@/db/schema";
 import {
   buildCustomTemplateSchema,
-  customTemplateRequestSchema,
+  customTemplateSaveSchema,
 } from "@/templates/custom-template";
 
 function templateKey(title: string) {
@@ -17,7 +17,7 @@ export async function POST(request: Request) {
   try {
     const actor = await requireRole("owner", "admin");
     const body = await request.json().catch(() => undefined);
-    const parsed = customTemplateRequestSchema.safeParse(body);
+    const parsed = customTemplateSaveSchema.safeParse(body);
     if (!parsed.success) {
       return Response.json({ error: "Provide a title, description, group, and valid unique fields." }, { status: 400 });
     }
@@ -49,6 +49,16 @@ export async function POST(request: Request) {
         status: templates.status,
       });
       if (!template) throw new Error("Unable to save the custom template.");
+      if (parsed.data.examples.length) {
+        await tx.insert(templateExamples).values(parsed.data.examples.map((example) => ({
+          tenantId: actor.tenantId,
+          templateId: template.id,
+          templateVersion: template.version,
+          sourceHash: example.sourceHash,
+          sourceText: example.sourceText,
+          expectedOutput: example.expectedOutput,
+        })));
+      }
       return template;
     });
 

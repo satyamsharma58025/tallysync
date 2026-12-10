@@ -7,6 +7,7 @@ import {
   customTemplateFromSchema,
   customTemplateInterchangeSchema,
   customTemplateRequestSchema,
+  customTemplateSaveSchema,
   validateCustomTemplateSample,
 } from "../src/templates/custom-template";
 import { templateFormatSchema } from "../src/templates/template-format";
@@ -132,6 +133,33 @@ describe("custom template guardrails", () => {
     }, fields)).toContain('"total" must be a number.');
     expect(validateCustomTemplateSample({ invoice_number: "INV-001" }, fields))
       .toContain("Required field \"total\" is missing.");
+  });
+
+  it("accepts bounded corrected examples only when they match the custom schema", () => {
+    const example = {
+      sourceHash: "a".repeat(64),
+      sourceText: "Invoice SYN-001 total 42.50",
+      expectedOutput: {
+        invoice_number: "SYN-001",
+        total: 42.5,
+      },
+    };
+    expect(customTemplateSaveSchema.safeParse({ ...request, examples: [example] }).success).toBe(true);
+    expect(customTemplateSaveSchema.safeParse({
+      ...request,
+      examples: [{ ...example, expectedOutput: { ...example.expectedOutput, surprise: true } }],
+    }).success).toBe(false);
+    expect(customTemplateSaveSchema.safeParse({
+      ...request,
+      examples: [example, example],
+    }).success).toBe(false);
+    expect(customTemplateSaveSchema.safeParse({
+      ...request,
+      examples: Array.from({ length: 4 }, (_, index) => ({
+        ...example,
+        sourceHash: index.toString(16).padStart(64, "0"),
+      })),
+    }).success).toBe(false);
   });
 
   it("round-trips supported custom schemas through the versioned JSON interchange format", () => {

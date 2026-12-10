@@ -15,6 +15,8 @@ type FieldType = Field["type"];
 type Group = (typeof templateFunctionGroups)[number];
 type TestedSample = {
   name: string;
+  sourceHash: string;
+  sourceText: string;
   data: unknown;
   fields: ExtractedField[];
   issues: ValidationIssue[];
@@ -41,6 +43,8 @@ export function CustomTemplateBuilder() {
   const [proposing, setProposing] = useState(false);
   const [sampleFiles, setSampleFiles] = useState<File[]>([]);
   const [sampleResults, setSampleResults] = useState<TestedSample[]>([]);
+  const [correctedSamples, setCorrectedSamples] = useState<Record<string, string>>({});
+  const [saveAsExample, setSaveAsExample] = useState<Record<string, boolean>>({});
   const [testingSamples, setTestingSamples] = useState(false);
 
   function updateField(index: number, patch: Partial<Field>) {
@@ -124,7 +128,13 @@ export function CustomTemplateBuilder() {
       const response = await fetch("/api/templates/test-samples", { method: "POST", body });
       const result = await response.json() as { results?: TestedSample[]; error?: string };
       if (!response.ok) throw new Error(result.error ?? "Unable to test sample documents.");
-      setSampleResults(result.results ?? []);
+      const results = result.results ?? [];
+      setSampleResults(results);
+      setCorrectedSamples(Object.fromEntries(results.map((item) => [
+        item.sourceHash,
+        JSON.stringify(item.data, null, 2),
+      ])));
+      setSaveAsExample({});
       setMessage(`Tested ${result.results?.length ?? 0} sample document(s). Review the extracted values and evidence.`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to test sample documents.");
@@ -139,10 +149,22 @@ export function CustomTemplateBuilder() {
     if (!testSample()) return;
     setPending(true);
     try {
+      const examples = sampleResults
+        .filter((item) => saveAsExample[item.sourceHash] && item.sourceText.trim())
+        .map((item) => {
+          const expectedOutput = JSON.parse(correctedSamples[item.sourceHash] ?? "");
+          const validationError = validateCustomTemplateSample(expectedOutput, fields);
+          if (validationError) throw new Error(`${item.name}: ${validationError}`);
+          return {
+            sourceHash: item.sourceHash,
+            sourceText: item.sourceText,
+            expectedOutput,
+          };
+        });
       const response = await fetch("/api/templates", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ title, description, functionGroup: group, fields }),
+        body: JSON.stringify({ title, description, functionGroup: group, fields, examples }),
       });
       const result = await response.json() as { key?: string; version?: number; error?: string };
       if (!response.ok) throw new Error(result.error ?? "Unable to save template.");
@@ -263,7 +285,32 @@ export function CustomTemplateBuilder() {
               </p>
             ))}
             <h4>Extracted values</h4>
-            <pre>{JSON.stringify(result.data, null, 2)}</pre>
+            <label>Corrected extraction JSON
+              <textarea
+                aria-label={`Corrected extraction for ${result.name}`}
+                value={correctedSamples[result.sourceHash] ?? JSON.stringify(result.data, null, 2)}
+                onChange={(event) => setCorrectedSamples((current) => ({
+                  ...current,
+                  [result.sourceHash]: event.target.value,
+                }))}
+              />
+            </label>
+            <label className="custom-template-required">
+              <input
+                type="checkbox"
+                checked={Boolean(saveAsExample[result.sourceHash])}
+                disabled={!result.sourceText}
+                onChange={(event) => setSaveAsExample((current) => ({
+                  ...current,
+                  [result.sourceHash]: event.target.checked,
+                }))}
+              />
+              Save this reviewed result as a future extraction example
+            </label>
+            <details>
+              <summary>Source text used to select examples</summary>
+              <pre>{result.sourceText || "No text evidence was returned for this sample."}</pre>
+            </details>
             <details>
               <summary>Field evidence and page coordinates</summary>
               <pre>{JSON.stringify(result.fields, null, 2)}</pre>

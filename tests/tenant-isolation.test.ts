@@ -20,6 +20,7 @@ import {
   mappings,
   reviews,
   tenantDataKeys,
+  templateExamples,
   templates,
 } from "../src/db/schema";
 
@@ -35,6 +36,8 @@ const userA = randomUUID();
 const userB = randomUUID();
 const templateA = randomUUID();
 const templateB = randomUUID();
+const exampleA = randomUUID();
+const exampleB = randomUUID();
 const runA = randomUUID();
 const runB = randomUUID();
 const fieldA = randomUUID();
@@ -84,6 +87,15 @@ integrationSuite("PostgreSQL tenant row security", integration, () => {
         key: `test-${uniqueSuffix}`,
         version: 1,
         jsonSchema: { type: "object", properties: { total: { type: "number" } } },
+      });
+      await tx.insert(templateExamples).values({
+        id: exampleA,
+        tenantId: tenantA,
+        templateId: templateA,
+        templateVersion: 1,
+        sourceHash: "a".repeat(64),
+        sourceText: "Tenant A sample",
+        expectedOutput: { total: 10 },
       });
       await tx.insert(extractionRuns).values({
         id: runA,
@@ -169,6 +181,15 @@ integrationSuite("PostgreSQL tenant row security", integration, () => {
         key: `test-${uniqueSuffix}`,
         version: 1,
         jsonSchema: {},
+      });
+      await tx.insert(templateExamples).values({
+        id: exampleB,
+        tenantId: tenantB,
+        templateId: templateB,
+        templateVersion: 1,
+        sourceHash: "b".repeat(64),
+        sourceText: "Tenant B sample",
+        expectedOutput: { total: 20 },
       });
       await tx.insert(extractionRuns).values({
         id: runB,
@@ -298,6 +319,7 @@ integrationSuite("PostgreSQL tenant row security", integration, () => {
   it("isolates extraction data through reads, mutations, and joins", async () => {
     await withTenant(tenantA, async (tx) => {
       expect(await tx.select().from(templates).where(eq(templates.id, templateB))).toHaveLength(0);
+      expect(await tx.select().from(templateExamples).where(eq(templateExamples.id, exampleB))).toHaveLength(0);
       expect(await tx.select().from(extractionRuns).where(eq(extractionRuns.id, runB))).toHaveLength(0);
       expect(await tx.select().from(extractedFields).where(eq(extractedFields.id, fieldB))).toHaveLength(0);
       expect(await tx.select().from(reviews).where(eq(reviews.id, reviewB))).toHaveLength(0);
@@ -318,6 +340,13 @@ integrationSuite("PostgreSQL tenant row security", integration, () => {
         .innerJoin(documents, eq(extractionRuns.documentId, documents.id))
         .where(eq(extractedFields.id, fieldB));
       expect(joined).toHaveLength(0);
+      const exampleJoin = await tx.select({
+        exampleId: templateExamples.id,
+        templateId: templates.id,
+      }).from(templateExamples)
+        .innerJoin(templates, eq(templateExamples.templateId, templates.id))
+        .where(eq(templateExamples.id, exampleB));
+      expect(exampleJoin).toHaveLength(0);
 
       const deliveryJoin = await tx.select({
         eventId: deliveryEvents.id,
@@ -341,6 +370,10 @@ integrationSuite("PostgreSQL tenant row security", integration, () => {
 
       expect(await tx.update(extractionRuns).set({ status: "tampered" })
         .where(eq(extractionRuns.id, runB)).returning()).toHaveLength(0);
+      expect(await tx.update(templateExamples).set({ sourceText: "tampered" })
+        .where(eq(templateExamples.id, exampleB)).returning()).toHaveLength(0);
+      expect(await tx.delete(templateExamples).where(eq(templateExamples.id, exampleB)).returning())
+        .toHaveLength(0);
       expect(await tx.delete(extractedFields).where(eq(extractedFields.id, fieldB)).returning())
         .toHaveLength(0);
       expect(await tx.update(connections).set({ name: "tampered" })
@@ -388,6 +421,16 @@ integrationSuite("PostgreSQL tenant row security", integration, () => {
         value: "not-visible",
       }),
     )).rejects.toThrow();
+    await expect(withTenant(tenantA, (tx) =>
+      tx.insert(templateExamples).values({
+        tenantId: tenantA,
+        templateId: templateB,
+        templateVersion: 1,
+        sourceHash: "c".repeat(64),
+        sourceText: "cross-tenant",
+        expectedOutput: {},
+      }),
+    )).rejects.toThrow();
 
     const bStillExists = await withTenant(tenantB, (tx) =>
       tx.select({
@@ -411,6 +454,9 @@ integrationSuite("PostgreSQL tenant row security", integration, () => {
     expect(await withTenant(tenantB, (tx) =>
       tx.select().from(lookupEntries).where(eq(lookupEntries.id, lookupEntryB)),
     )).toMatchObject([{ value: "tenant-b" }]);
+    expect(await withTenant(tenantB, (tx) =>
+      tx.select().from(templateExamples).where(eq(templateExamples.id, exampleB)),
+    )).toMatchObject([{ sourceText: "Tenant B sample" }]);
   });
 
   it("creates mapping versions only for tenant-owned connections and visible templates", async () => {

@@ -48,6 +48,36 @@ export const customTemplateRequestSchema = z.object({
   { message: "Field names must be unique.", path: ["fields"] },
 );
 
+export const customTemplateExampleSchema = z.object({
+  sourceHash: z.string().regex(/^[a-f0-9]{64}$/),
+  sourceText: z.string().trim().min(1).max(4_000),
+  expectedOutput: z.record(z.string(), z.unknown()),
+}).strict();
+
+export const customTemplateSaveSchema = customTemplateRequestSchema.extend({
+  examples: z.array(customTemplateExampleSchema).max(3).default([]),
+}).superRefine((input, context) => {
+  const hashes = new Set<string>();
+  input.examples.forEach((example, index) => {
+    if (hashes.has(example.sourceHash)) {
+      context.addIssue({
+        code: "custom",
+        path: ["examples", index, "sourceHash"],
+        message: "Sample documents must be unique.",
+      });
+    }
+    hashes.add(example.sourceHash);
+    const error = validateCustomTemplateSample(example.expectedOutput, input.fields);
+    if (error) {
+      context.addIssue({
+        code: "custom",
+        path: ["examples", index, "expectedOutput"],
+        message: error,
+      });
+    }
+  });
+});
+
 export const customTemplateInterchangeSchema = z.object({
   format: z.literal("tallysync.custom-template"),
   formatVersion: z.literal(1),
@@ -144,6 +174,9 @@ export function validateCustomTemplateSample(sample: unknown, fields: readonly C
     return "Sample must be a JSON object.";
   }
   const record = sample as Record<string, unknown>;
+  const fieldKeys = new Set(fields.map((field) => field.key));
+  const unexpectedKey = Object.keys(record).find((key) => !fieldKeys.has(key));
+  if (unexpectedKey) return `Unexpected field "${unexpectedKey}".`;
   for (const field of fields) {
     const value = record[field.key];
     if (field.required && (value === undefined || value === null || value === "")) {

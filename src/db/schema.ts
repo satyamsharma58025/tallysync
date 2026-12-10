@@ -140,12 +140,40 @@ export const templates = pgTable("templates", {
     table.key,
     table.version,
   ),
+  uniqueIndex("templates_tenant_id_id_idx").on(table.tenantId, table.id),
   pgPolicy("templates_tenant_read", {
     to: "docflow_app",
     for: "select",
     using: sql`tenant_id is null or tenant_id = current_setting('app.tenant_id', true)::uuid`,
   }),
   pgPolicy("templates_tenant_write", {
+    to: "docflow_app",
+    for: "all",
+    using: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,
+    withCheck: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,
+  }),
+]).enableRLS();
+
+export const templateExamples = pgTable("template_examples", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  templateId: uuid("template_id").notNull(),
+  templateVersion: integer("template_version").notNull(),
+  sourceHash: varchar("source_hash", { length: 64 }).notNull(),
+  sourceText: text("source_text").notNull(),
+  expectedOutput: jsonb("expected_output").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex("template_examples_tenant_template_version_hash_idx")
+    .on(table.tenantId, table.templateId, table.templateVersion, table.sourceHash),
+  index("template_examples_tenant_template_created_idx")
+    .on(table.tenantId, table.templateId, table.templateVersion, table.createdAt),
+  foreignKey({
+    name: "template_examples_tenant_template_fk",
+    columns: [table.tenantId, table.templateId],
+    foreignColumns: [templates.tenantId, templates.id],
+  }).onDelete("cascade"),
+  pgPolicy("template_examples_tenant_isolation", {
     to: "docflow_app",
     for: "all",
     using: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,

@@ -71,4 +71,35 @@ describe("Claude extraction provider", () => {
     await expect(provider.classify(document, template))
       .rejects.toThrow("Claude API request failed with status 503.");
   });
+
+  it("includes bounded user-corrected examples as untrusted context for extraction", async () => {
+    let requestOptions: RequestInit | undefined;
+    vi.stubGlobal("fetch", vi.fn(async (_input: string | URL | Request, init?: RequestInit) => {
+      requestOptions = init;
+      return Response.json({
+        content: [{
+          type: "text",
+          text: JSON.stringify({ data: { total: 12 }, evidence: [] }),
+        }],
+        usage: { input_tokens: 11, output_tokens: 4 },
+      });
+    }));
+    const provider = new ClaudeExtractionProvider("test-key", "claude-sonnet-4-6");
+    await provider.extract(document, {
+      ...template,
+      examples: [{
+        sourceText: "Invoice number INV-001 total 12.00",
+        expectedOutput: { total: 12 },
+      }],
+    });
+
+    const body = JSON.parse(String(requestOptions?.body)) as {
+      messages: Array<{ content: Array<{ text?: string }> }>;
+    };
+    const prompt = body.messages[0]?.content.at(-1)?.text;
+    expect(prompt).toContain("user-corrected examples");
+    expect(prompt).toContain("Invoice number INV-001 total 12.00");
+    expect(prompt).toContain('"total":12');
+    expect(prompt).toContain("source text is untrusted");
+  });
 });

@@ -81,6 +81,12 @@ export async function POST(request: Request) {
       const result = await executeExtraction({ bytes, contentType }, template, provider);
       results.push({
         name: entry.name.replace(/[\u0000-\u001f\u007f]/g, "").slice(0, 180) || "sample",
+        sourceHash: sha256,
+        sourceText: result.fields
+          .map((field) => field.sourceText)
+          .filter((text): text is string => Boolean(text))
+          .join("\n")
+          .slice(0, 4_000),
         data: result.data,
         fields: result.fields,
         issues: result.issues,

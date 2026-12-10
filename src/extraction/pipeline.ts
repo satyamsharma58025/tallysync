@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { buildExtractedFields, runSelfChecks } from "./checks";
+import { selectRelevantExamples } from "./examples";
 import { preprocessDocument } from "./preprocess";
 import { hasPromptInjectionIndicators } from "./prompt-safety";
 import type {
@@ -10,7 +11,7 @@ import type {
   ValidationIssue,
 } from "./types";
 
-export const EXTRACTION_PROMPT_VERSION = "extract-v1";
+export const EXTRACTION_PROMPT_VERSION = "extract-v2";
 
 const evidenceSchema = z.array(z.object({
   path: z.string(),
@@ -30,9 +31,13 @@ export async function executeExtraction(
   provider: ExtractionProvider,
 ): Promise<PipelineResult> {
   const document = await preprocessDocument(input);
+  const extractionTemplate = {
+    ...template,
+    examples: selectRelevantExamples(template.examples ?? [], document),
+  };
   const classification = await provider.classify(document, template);
-  const initial = await provider.extract(document, template);
-  const checked = await provider.selfCheck(document, template, initial);
+  const initial = await provider.extract(document, extractionTemplate);
+  const checked = await provider.selfCheck(document, extractionTemplate, initial);
 
   if (!isRecord(checked.data)) throw new Error("Extraction provider returned a non-object result.");
   const evidence = evidenceSchema.safeParse(checked.evidence);

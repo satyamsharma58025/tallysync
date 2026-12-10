@@ -6,6 +6,7 @@ export interface ExtractionTemplate {
   version: number;
   jsonSchema: JsonSchema;
   rules: unknown;
+  examples?: Array<{ sourceText: string; expectedOutput: unknown }>;
 }
 
 export interface DocumentInput {

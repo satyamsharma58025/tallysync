@@ -1,7 +1,14 @@
 import { createHash } from "node:crypto";
-import { and, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { GetObjectCommand } from "@aws-sdk/client-s3";
-import { auditEvents, documents, extractedFields, extractionRuns, templates } from "../src/db/schema";
+import {
+  auditEvents,
+  documents,
+  extractedFields,
+  extractionRuns,
+  templateExamples,
+  templates,
+} from "../src/db/schema";
 import { withTenant } from "../src/db";
 import {
   cacheExtraction,
@@ -106,9 +113,22 @@ export async function processExtraction(
       if (actualHash !== job.fileHash) throw new Error("Stored document checksum does not match.");
 
       const activeProvider = provider ?? new ClaudeExtractionProvider();
+      const examples = await withTenant(job.tenantId, (tx) =>
+        tx.select({
+          sourceText: templateExamples.sourceText,
+          expectedOutput: templateExamples.expectedOutput,
+        }).from(templateExamples)
+          .where(and(
+            eq(templateExamples.tenantId, job.tenantId),
+            eq(templateExamples.templateId, job.templateId),
+            eq(templateExamples.templateVersion, job.templateVersion),
+          ))
+          .orderBy(desc(templateExamples.createdAt))
+          .limit(100),
+      );
       result = await executeExtraction(
         { bytes, contentType: context.metadata.contentType },
-        template,
+        { ...template, examples },
         activeProvider,
       );
       providerName = activeProvider.name;

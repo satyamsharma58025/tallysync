@@ -361,6 +361,8 @@ test("signs in, uploads a document and detects a duplicate", async ({ page, requ
       body: JSON.stringify({
         results: [{
           name: "sample-invoice.pdf",
+          sourceHash: "a".repeat(64),
+          sourceText: "Invoice SYN-001 total 42.50",
           data: { document_number: "SYN-001", total: 42.5 },
           fields: [{
             path: "total",
@@ -383,6 +385,9 @@ test("signs in, uploads a document and detects a duplicate", async ({ page, requ
     await page.getByRole("button", { name: "Extract sample documents" }).click();
     await expect(page.getByRole("status")).toContainText("Tested 1 sample document");
     await expect(page.getByText("Field evidence and page coordinates")).toBeVisible();
+    await page.getByLabel("Corrected extraction for sample-invoice.pdf")
+      .fill('{\n  "document_number": "SYN-001",\n  "total": 43.5\n}');
+    await page.getByLabel("Save this reviewed result as a future extraction example").check();
     await page.unroute("**/api/templates/test-samples");
     await page.getByLabel("Sample JSON").fill('{\n  "document_number": "SYN-001",\n  "total": 42.5\n}');
     await page.getByRole("button", { name: "Validate sample" }).click();
@@ -396,6 +401,15 @@ test("signs in, uploads a document and detects a duplicate", async ({ page, requ
         and key = ${`smoke-custom-${runId.slice(0, 8)}`} order by version desc limit 1`;
     expect(customTemplate).toMatchObject({ version: 1, status: "draft" });
     expect(JSON.stringify(customTemplate?.json_schema)).toContain('"total"');
+    const [savedExample] = await admin`select source_text, expected_output
+      from template_examples where template_id = (
+        select id from templates where tenant_id = ${user.default_tenant_id}
+          and key = ${`smoke-custom-${runId.slice(0, 8)}`} and version = 1
+      )`;
+    expect(savedExample).toMatchObject({
+      source_text: "Invoice SYN-001 total 42.50",
+      expected_output: { document_number: "SYN-001", total: 43.5 },
+    });
 
     await page.goto(new URL("/app/templates", authenticatedOrigin).toString());
     const customTemplateCard = page.locator(".template-card").filter({
