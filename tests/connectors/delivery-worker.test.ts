@@ -303,11 +303,14 @@ integrationSuite("connector delivery processing", integration, () => {
     }).where(eq(connections.id, connectionId)));
     failConnector = false;
     returnNonRetryable = true;
+    const deadNotifier = vi.fn().mockResolvedValue(undefined);
     await expect(processDelivery({
       data: { tenantId, deliveryId: failedDeliveryId },
       attemptsMade: 5,
       opts: { attempts: 8 },
-    }, registry)).resolves.toEqual({ status: "dead", duplicate: false });
+    }, registry, deadNotifier)).resolves.toEqual({ status: "dead", duplicate: false });
+    expect(deadNotifier).toHaveBeenCalledOnce();
+    expect(deadNotifier).toHaveBeenCalledWith(tenantId, failedDeliveryId);
     const [deadDelivery] = await withTenant(tenantId, (tx) =>
       tx.select().from(deliveries).where(eq(deliveries.id, failedDeliveryId)),
     );

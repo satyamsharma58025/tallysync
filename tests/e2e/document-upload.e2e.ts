@@ -420,9 +420,49 @@ test("signs in, uploads a document and detects a duplicate", async ({ page, requ
     const mailhogResponse = await request.get("http://127.0.0.1:8025/api/v2/messages");
     expect(mailhogResponse.ok()).toBe(true);
     expect(JSON.stringify(await mailhogResponse.json())).toContain("recipient@example.test");
+
+    const [activeEmailMapping] = await admin`select id from mappings
+      where tenant_id = ${user.default_tenant_id}
+        and connection_id = ${emailConnectionId}
+        and template_id = ${templateId}
+        and status = 'active' limit 1`;
+    if (!activeEmailMapping?.id) throw new Error("Active email mapping was not found.");
+    await admin`update mappings set rules = ${JSON.stringify([{
+      sourcePath: "total",
+      destinationPath: "subject",
+      transform: { type: "expression", expression: "process.exit()" },
+    }])}::jsonb where id = ${activeEmailMapping.id}`;
+    const deadDocumentId = randomUUID();
+    const deadRunId = randomUUID();
+    await admin`insert into documents
+      (id, tenant_id, name, status, storage_key, sha256, metadata)
+      values (${deadDocumentId}, ${user.default_tenant_id}, 'dead-delivery.pdf', 'needs_review',
+        ${`${user.default_tenant_id}/${deadDocumentId}`}, ${deadRunId.replaceAll("-", "").padEnd(64, "0")},
+        '{"contentType":"application/pdf"}'::jsonb)`;
+    await admin`insert into extraction_runs
+      (id, tenant_id, document_id, template_id, template_version, provider, model, prompt_version, status)
+      values (${deadRunId}, ${user.default_tenant_id}, ${deadDocumentId}, ${templateId}, 1,
+        'mock', 'claude-sonnet-4-6', 'e2e-dead-delivery', 'needs_review')`;
+    await admin`insert into extracted_fields
+      (tenant_id, run_id, path, value, confidence)
+      values (${user.default_tenant_id}, ${deadRunId}, 'total', '22.5'::jsonb, 0.95)`;
+    await page.goto(new URL(`/app/review/${deadRunId}`, authenticatedOrigin).toString());
+    await page.getByRole("button", { name: /Approve/ }).click();
+    await expect(page.getByRole("status")).toContainText("Approved");
+    await expect.poll(async () => {
+      const [delivery] = await admin`select status from deliveries
+        where tenant_id = ${user.default_tenant_id} and run_id = ${deadRunId}
+        order by created_at desc limit 1`;
+      return delivery?.status;
+    }, { timeout: 20_000, intervals: [100, 250, 500] }).toBe("dead");
+    await expect.poll(async () => {
+      const response = await request.get("http://127.0.0.1:8025/api/v2/messages");
+      return JSON.stringify(await response.json()).includes("A delivery needs attention");
+    }, { timeout: 10_000, intervals: [250, 500] }).toBe(true);
+
     await page.goto(new URL("/app/deliveries", authenticatedOrigin).toString());
-    await expect(page.getByRole("button", { name: /Smoke email/ })).toBeVisible();
-    await expect(page.getByText("delivered", { exact: true }).last()).toBeVisible();
+    await expect(page.getByRole("button", { name: /Smoke email.*dead/ })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Smoke email.*delivered/ })).toBeVisible();
   } finally {
     if (testWorker) await stopTestWorker(testWorker);
     await getConnectionHealthQueue().removeJobScheduler(`connection-health-${connectionId}`);

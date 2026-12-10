@@ -1,4 +1,5 @@
 import { and, eq, inArray } from "drizzle-orm";
+import { createTransport } from "nodemailer";
 import {
   auditEvents,
   connections,
@@ -7,11 +8,18 @@ import {
   extractedFields,
   lookupEntries,
   lookupTables as lookupTablesTable,
+  memberships,
   mappings,
+  users,
 } from "../src/db/schema";
 import { withTenant } from "../src/db";
+import { env } from "../src/env";
 import { connectorRegistry } from "../src/connectors";
-import { ConnectorError, getConnectorErrorCode } from "../src/connectors/errors";
+import {
+  ConnectorError,
+  getConnectorErrorCode,
+  getConnectorErrorPresentation,
+} from "../src/connectors/errors";
 import { executeMappingRules, getMappingLookupTableIds } from "../src/connectors/mapping-transform";
 import { decryptConnectionSecrets } from "../src/connectors/tenant-key-store";
 import { redactSensitiveValues } from "../src/connectors/secrets";
@@ -38,12 +46,67 @@ function redactMessage(message: string, secrets: string[]) {
   ), message);
 }
 
+async function notifyDeliveryDead(tenantId: string, deliveryId: string) {
+  if (!env.SMTP_HOST || !env.SMTP_FROM) return;
+  const notification = await withTenant(tenantId, async (tx) => {
+    const [delivery] = await tx.select({
+      connectionName: connections.name,
+      errorCode: deliveries.errorCode,
+    }).from(deliveries).innerJoin(connections, and(
+      eq(connections.id, deliveries.connectionId),
+      eq(connections.tenantId, deliveries.tenantId),
+    )).where(and(
+      eq(deliveries.id, deliveryId),
+      eq(deliveries.tenantId, tenantId),
+    )).limit(1);
+    if (!delivery) return undefined;
+    const recipients = await tx.select({ email: users.email })
+      .from(memberships)
+      .innerJoin(users, eq(users.id, memberships.userId))
+      .where(and(
+        eq(memberships.tenantId, tenantId),
+        inArray(memberships.role, ["owner", "admin"]),
+      ));
+    return {
+      ...delivery,
+      recipients: recipients.map(({ email }) => email)
+        .filter((email): email is string => Boolean(email)),
+    };
+  });
+  if (!notification?.recipients.length) return;
+
+  const error = getConnectorErrorPresentation(notification.errorCode);
+  const transport = createTransport({
+    host: env.SMTP_HOST,
+    port: env.SMTP_PORT ?? 587,
+    ...(env.SMTP_USER && env.SMTP_PASSWORD
+      ? { auth: { user: env.SMTP_USER, pass: env.SMTP_PASSWORD } }
+      : {}),
+  });
+  try {
+    await transport.sendMail({
+      from: env.SMTP_FROM,
+      to: notification.recipients,
+      subject: "A delivery needs attention",
+      text: [
+        `A delivery to "${notification.connectionName}" could not be completed after its final attempt.`,
+        `Cause: ${error.cause}`,
+        `Fix: ${error.fix}`,
+        "Review the delivery in your workspace.",
+      ].join("\n\n"),
+    });
+  } finally {
+    transport.close();
+  }
+}
+
 async function persistAttemptFailure(
   job: { data: DeliveryJobData; attemptsMade: number; opts: { attempts?: number } },
   error: unknown,
   secrets: string[],
   connectionId: string,
   terminal = false,
+  deadNotifier: typeof notifyDeliveryDead = notifyDeliveryDead,
 ) {
   const tenantId = job.data.tenantId;
   const retryAtAttempt = job.attemptsMade + 1;
@@ -102,11 +165,22 @@ async function persistAttemptFailure(
       payload: { attempt: retryAtAttempt, errorCode: code, retryAt },
     });
   });
+  if (finalAttempt) {
+    try {
+      await deadNotifier(tenantId, job.data.deliveryId);
+    } catch (notificationError) {
+      console.error(
+        "Unable to send a dead-delivery notification.",
+        notificationError instanceof Error ? notificationError.name : "Unknown error",
+      );
+    }
+  }
 }
 
 export async function processDelivery(
   job: { data: DeliveryJobData; attemptsMade: number; opts: { attempts?: number } },
   registry = connectorRegistry,
+  deadNotifier: typeof notifyDeliveryDead = notifyDeliveryDead,
 ) {
   const { tenantId, deliveryId } = job.data;
   const [delivery] = await withTenant(tenantId, (tx) =>
@@ -146,7 +220,7 @@ export async function processDelivery(
   if (delivery.status === "delivered") return { status: "delivered", duplicate: true };
   if (delivery.circuitOpenUntil && delivery.circuitOpenUntil > new Date()) {
     const error = new DeliveryCircuitOpenError(delivery.circuitOpenUntil);
-    await persistAttemptFailure(job, error, [], delivery.connectionId);
+    await persistAttemptFailure(job, error, [], delivery.connectionId, false, deadNotifier);
     throw error;
   }
 
@@ -259,7 +333,14 @@ export async function processDelivery(
         "Connector rejected the delivery and will not retry.",
         false,
       );
-      await persistAttemptFailure(job, error, Object.values(secrets), delivery.connectionId, true);
+      await persistAttemptFailure(
+        job,
+        error,
+        Object.values(secrets),
+        delivery.connectionId,
+        true,
+        deadNotifier,
+      );
       return { status: "dead", duplicate: false };
     }
     const status = "delivered";
@@ -307,7 +388,7 @@ export async function processDelivery(
       !(error instanceof ConnectorError) || error.retryable,
     );
     const terminal = error instanceof ConnectorError && !error.retryable;
-    await persistAttemptFailure(job, safeError, [], delivery.connectionId, terminal);
+    await persistAttemptFailure(job, safeError, [], delivery.connectionId, terminal, deadNotifier);
     if (terminal) return { status: "dead", duplicate: false };
     throw safeError;
   }
