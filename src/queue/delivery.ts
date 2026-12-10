@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { Queue } from "bullmq";
 import { and, eq } from "drizzle-orm";
 import { withTenant } from "../db";
-import { deliveries } from "../db/schema";
+import { auditEvents, deliveries, deliveryEvents } from "../db/schema";
 import { getRedisConnection } from "./connection";
 
 export const DELIVERY_QUEUE_NAME = "connector-deliveries";
@@ -96,7 +96,27 @@ export async function enqueueDelivery(
         deliveries.mappingVersion,
       ],
     }).returning();
-    if (inserted) return inserted;
+    if (inserted) {
+      await tx.insert(deliveryEvents).values({
+        tenantId,
+        deliveryId: inserted.id,
+        attempt: 0,
+        status: "queued",
+      });
+      await tx.insert(auditEvents).values({
+        tenantId,
+        action: "delivery.queued",
+        entityType: "delivery",
+        entityId: inserted.id,
+        payload: {
+          runId: input.runId,
+          connectionId: input.connectionId,
+          mappingId: input.mappingId,
+          mappingVersion: input.mappingVersion,
+        },
+      });
+      return inserted;
+    }
     const [existing] = await tx.select().from(deliveries).where(and(
       eq(deliveries.tenantId, tenantId),
       eq(deliveries.runId, input.runId),
@@ -108,9 +128,10 @@ export async function enqueueDelivery(
   });
 
   if (delivery.status !== "queued") return { delivery, enqueued: false };
-  await getDeliveryQueue().add("deliver", { tenantId, deliveryId: delivery.id }, {
-    jobId: `delivery-${delivery.id}`,
-  });
+  const queue = getDeliveryQueue();
+  const jobId = `delivery-${delivery.id}`;
+  if (await queue.getJob(jobId)) return { delivery, enqueued: false };
+  await queue.add("deliver", { tenantId, deliveryId: delivery.id }, { jobId });
   return { delivery, enqueued: true };
 }
 

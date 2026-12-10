@@ -19,7 +19,12 @@ import {
   templates,
 } from "../../src/db/schema";
 import { closeRedisConnection } from "../../src/queue/connection";
-import { makeDeliveryIdempotencyKey } from "../../src/queue/delivery";
+import {
+  closeDeliveryQueues,
+  getDeliveryQueue,
+  makeDeliveryIdempotencyKey,
+} from "../../src/queue/delivery";
+import { enqueueApprovedRunDeliveries } from "../../src/connectors/triggers";
 import { processDelivery } from "../../worker/process-delivery";
 import type { Connector } from "../../src/connectors/types";
 
@@ -180,7 +185,29 @@ describe.skipIf(!integration)("connector delivery processing", () => {
       await owner`delete from tenants where id = ${tenantId}`;
       await owner.end();
     }
+    await closeDeliveryQueues();
     await closeRedisConnection();
+  });
+
+  it("enqueues active mappings only after approval and deduplicates the queue job", async () => {
+    const first = await enqueueApprovedRunDeliveries(tenantId, runId);
+    expect(first).toMatchObject({
+      state: "ready",
+      deliveries: [{
+        connectionId,
+        deliveryId: successDeliveryId,
+        enqueued: true,
+      }],
+    });
+    const queueJob = await getDeliveryQueue().getJob(`delivery-${successDeliveryId}`);
+    expect(queueJob?.data).toEqual({ tenantId, deliveryId: successDeliveryId });
+
+    const duplicate = await enqueueApprovedRunDeliveries(tenantId, runId);
+    expect(duplicate).toMatchObject({
+      state: "ready",
+      deliveries: [{ deliveryId: successDeliveryId, enqueued: false }],
+    });
+    await queueJob?.remove();
   });
 
   it("delivers with a stable idempotency key and stores redacted snapshots", async () => {

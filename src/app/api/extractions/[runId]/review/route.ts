@@ -5,6 +5,7 @@ import { withTenant } from "@/db";
 import { auditEvents, documents, extractedFields, extractionRuns, reviews } from "@/db/schema";
 import { documentIdSchema } from "@/storage/upload-validation";
 import { buildReviewChanges } from "@/review/corrections";
+import { enqueueApprovedRunDeliveries } from "@/connectors/triggers";
 
 const reviewRoles = ["owner", "admin", "reviewer"] as const;
 const bodySchema = z.object({
@@ -85,6 +86,26 @@ export async function PATCH(
     });
 
     if (!result.ok) return Response.json({ error: result.error }, { status: result.statusCode });
+    if (result.status === "approved") {
+      const deliveries = await enqueueApprovedRunDeliveries(actor.tenantId, parsedId.data);
+      if (deliveries.state !== "ready") {
+        console.error(`Approved run ${parsedId.data} could not resolve active delivery mappings.`);
+        return Response.json({
+          ...result,
+          reviewSaved: true,
+          deliveryError: "Review was saved, but delivery mappings could not be resolved.",
+        }, { status: 503 });
+      }
+      if (deliveries.errors.length > 0) {
+        return Response.json({
+          ...result,
+          reviewSaved: true,
+          deliveries: deliveries.deliveries,
+          deliveryErrors: deliveries.errors.length,
+        }, { status: 503 });
+      }
+      return Response.json({ ...result, deliveries: deliveries.deliveries });
+    }
     return Response.json(result);
   } catch (error) {
     if (error instanceof AuthorizationError) {
