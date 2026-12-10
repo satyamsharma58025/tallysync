@@ -67,7 +67,25 @@ type ClassificationResponse = {
 };
 
 type SplitPage = { page: number; text: string };
-type SplitRange = { start: number; end: number };
+type SplitRange = {
+  start: number;
+  end: number;
+  templateId?: string;
+  templateKey?: string;
+  confidence?: number;
+  boundaryReason?: "template_change" | "separator" | "page_number_reset";
+};
+type SplitProposal = {
+  providerAvailable: boolean;
+  pages: Array<{
+    page: number;
+    kind: "template" | "continuation" | "blank" | "separator";
+    source: "heading" | "model" | "signal";
+    templateKey?: string;
+    confidence: number;
+  }>;
+  ranges: SplitRange[];
+};
 
 let uploadSequence = 0;
 
@@ -93,9 +111,11 @@ export function DocumentsPanel({ title }: { title: string }) {
   const [startingExtraction, setStartingExtraction] = useState<string | null>(null);
   const [splitTarget, setSplitTarget] = useState<DocumentRow | null>(null);
   const [splitPages, setSplitPages] = useState<SplitPage[]>([]);
+  const [splitProposal, setSplitProposal] = useState<SplitProposal | null>(null);
   const [splitRangeText, setSplitRangeText] = useState("");
   const [splitError, setSplitError] = useState("");
   const [splitting, setSplitting] = useState(false);
+  const [proposingBoundaries, setProposingBoundaries] = useState(false);
   const [page, setPage] = useState(1);
   const [statusFilter, setStatusFilter] = useState("");
   const [templateFilter, setTemplateFilter] = useState("");
@@ -316,6 +336,7 @@ export function DocumentsPanel({ title }: { title: string }) {
   async function openSplitDialog(document: DocumentRow) {
     setSplitTarget(document);
     setSplitPages([]);
+    setSplitProposal(null);
     setSplitRangeText("");
     setSplitError("");
     try {
@@ -334,10 +355,102 @@ export function DocumentsPanel({ title }: { title: string }) {
     }
   }
 
-  async function splitDocument() {
+  function updateProposalRanges(ranges: SplitRange[]) {
+    setSplitProposal((current) => current ? { ...current, ranges } : current);
+    setSplitRangeText(ranges.map(({ start, end }) => `${start}-${end}`).join(", "));
+  }
+
+  async function proposeBoundaries() {
     if (!splitTarget) return;
     setSplitError("");
-    const ranges: SplitRange[] = [];
+    setProposingBoundaries(true);
+    try {
+      const response = await fetch(`/api/documents/${splitTarget.id}/split/classify`, { method: "POST" });
+      const result = await response.json() as SplitProposal & { error?: string };
+      if (!response.ok) throw new Error(result.error ?? "Unable to classify PDF pages.");
+      setSplitProposal(result);
+      updateProposalRanges(result.ranges);
+      if (result.ranges.length < 2) {
+        setSplitError("No confident document boundary was found. Adjust the page ranges manually.");
+      }
+    } catch (cause) {
+      setSplitError(cause instanceof Error ? cause.message : "Unable to classify PDF pages.");
+    } finally {
+      setProposingBoundaries(false);
+    }
+  }
+
+  function adjustProposalBoundary(index: number, end: number) {
+    if (!splitProposal) return;
+    const ranges = splitProposal.ranges.map((range) => ({ ...range }));
+    const current = ranges[index];
+    const next = ranges[index + 1];
+    if (!current || !next) return;
+    const minimum = current.start;
+    const maximum = next.end - 1;
+    const adjustedEnd = Math.max(minimum, Math.min(maximum, end));
+    current.end = adjustedEnd;
+    next.start = adjustedEnd + 1;
+    updateProposalRanges(ranges);
+  }
+
+  function mergeProposalRange(index: number) {
+    if (!splitProposal) return;
+    const ranges = splitProposal.ranges.map((range) => ({ ...range }));
+    const current = ranges[index];
+    const next = ranges[index + 1];
+    if (!current || !next) return;
+    current.end = next.end;
+    current.confidence = Math.min(current.confidence ?? 0, next.confidence ?? 0);
+    current.boundaryReason = next.boundaryReason;
+    if (current.templateId !== next.templateId) {
+      delete current.templateId;
+      delete current.templateKey;
+    }
+    ranges.splice(index + 1, 1);
+    updateProposalRanges(ranges);
+  }
+
+  function splitProposalRange(index: number) {
+    if (!splitProposal) return;
+    const ranges = splitProposal.ranges.map((range) => ({ ...range }));
+    const current = ranges[index];
+    if (!current || current.end - current.start < 1) return;
+    const splitAfter = Math.floor((current.start + current.end) / 2);
+    const second: SplitRange = {
+      start: splitAfter + 1,
+      end: current.end,
+      confidence: 0.5,
+      templateId: current.templateId,
+      templateKey: current.templateKey,
+    };
+    current.end = splitAfter;
+    current.confidence = 0.5;
+    current.boundaryReason = "template_change";
+    ranges.splice(index + 1, 0, second);
+    updateProposalRanges(ranges);
+  }
+
+  function assignProposalTemplate(index: number, templateId: string) {
+    if (!splitProposal) return;
+    const ranges = splitProposal.ranges.map((range) => ({ ...range }));
+    const range = ranges[index];
+    if (!range) return;
+    if (templateId) {
+      const template = templateOptions.find((option) => option.id === templateId);
+      range.templateId = templateId;
+      range.templateKey = template?.key;
+    } else {
+      delete range.templateId;
+      delete range.templateKey;
+    }
+    updateProposalRanges(ranges);
+  }
+
+  async function splitDocument(approval: "all" | "high-confidence") {
+    if (!splitTarget) return;
+    setSplitError("");
+    let ranges: SplitRange[] = [];
     for (const part of splitRangeText.split(",")) {
       const match = /^\s*(\d+)\s*-\s*(\d+)\s*$/.exec(part);
       if (!match) {
@@ -346,38 +459,85 @@ export function DocumentsPanel({ title }: { title: string }) {
       }
       ranges.push({ start: Number(match[1]), end: Number(match[2]) });
     }
+    if (splitProposal) {
+      ranges = ranges.map((range, index) => {
+        const proposal = splitProposal.ranges[index];
+        return proposal?.start === range.start && proposal.end === range.end
+          ? { ...range, ...proposal }
+          : range;
+      });
+    }
+    if (approval === "high-confidence") {
+      const reviewed: SplitRange[] = [];
+      for (const range of ranges) {
+        const previous = reviewed.at(-1);
+        if (previous && previous.boundaryReason && (previous.confidence ?? 0) < 0.9) {
+          previous.end = range.end;
+          previous.confidence = Math.min(previous.confidence ?? 0, range.confidence ?? 0);
+          previous.boundaryReason = range.boundaryReason;
+          if (previous.templateId !== range.templateId) {
+            delete previous.templateId;
+            delete previous.templateKey;
+          }
+        } else {
+          reviewed.push({ ...range });
+        }
+      }
+      ranges = reviewed;
+    }
+    if (ranges.length < 2) {
+      setSplitError("At least one boundary must remain after reviewing confidence.");
+      return;
+    }
 
     setSplitting(true);
     try {
       const response = await fetch(`/api/documents/${splitTarget.id}/split`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ ranges }),
+        body: JSON.stringify({
+          ranges: ranges.map(({ start, end, templateId, confidence, boundaryReason }) => ({
+            start,
+            end,
+            ...(templateId ? { templateId } : {}),
+            ...(confidence !== undefined ? { confidence } : {}),
+            ...(boundaryReason ? { boundaryReason } : {}),
+          })),
+        }),
       });
       const result = await response.json() as {
-        children?: Array<{ id: string; name: string }>;
+        children?: Array<{
+          id: string;
+          name: string;
+          metadata?: { templateId?: string };
+        }>;
         error?: string;
       };
       if (!response.ok) throw new Error(result.error ?? "Unable to split PDF.");
       const children = result.children ?? [];
       let failedClassifications = 0;
-      if (autoDetect) {
-        for (const child of children) {
+      for (const child of children) {
+        if (child.metadata?.templateId || autoDetect) {
           try {
-            const classificationResponse = await fetch("/api/documents/classify", {
-              method: "POST",
-              headers: { "content-type": "application/json" },
-              body: JSON.stringify({ documentId: child.id }),
-            });
-            const classification = await classificationResponse.json() as ClassificationResponse;
-            if (!classificationResponse.ok) throw new Error(classification.error ?? "Classification failed.");
-            if (classification.status !== "classified" || !classification.selected) continue;
+            let templateId = child.metadata?.templateId;
+            if (!templateId && autoDetect) {
+              const classificationResponse = await fetch("/api/documents/classify", {
+                method: "POST",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({ documentId: child.id }),
+              });
+              const classification = await classificationResponse.json() as ClassificationResponse;
+              if (!classificationResponse.ok) throw new Error(classification.error ?? "Classification failed.");
+              if (classification.status !== "classified" || !classification.selected) continue;
+              templateId = classification.selected.templateId;
+            }
+            if (!templateId) continue;
             const extractionResponse = await fetch("/api/extractions", {
               method: "POST",
               headers: { "content-type": "application/json" },
               body: JSON.stringify({
                 documentId: child.id,
-                templateId: classification.selected.templateId,
+                templateId,
               }),
             });
             if (!extractionResponse.ok) failedClassifications += 1;
@@ -594,18 +754,118 @@ export function DocumentsPanel({ title }: { title: string }) {
             <input
               aria-label="Page ranges"
               value={splitRangeText}
-              onChange={(event) => setSplitRangeText(event.currentTarget.value)}
+              onChange={(event) => {
+                setSplitProposal(null);
+                setSplitRangeText(event.currentTarget.value);
+              }}
               placeholder="1-2, 3-4"
               disabled={splitting}
             />
           </label>
+          <button
+            type="button"
+            className="filter-reset"
+            disabled={proposingBoundaries || splitting || splitPages.length < 2}
+            onClick={() => void proposeBoundaries()}
+          >
+            {proposingBoundaries ? "Classifying pages…" : "Propose boundaries"}
+          </button>
+          {splitProposal && (
+            <section aria-label="Page classifications and proposed ranges" className="pdf-split-proposal">
+              <p role="status">
+                {splitProposal.providerAvailable
+                  ? "Page classification used headings and the configured provider for ambiguous pages."
+                  : "Signal-only classification: configure the provider to classify ambiguous pages."}
+              </p>
+              {splitProposal.ranges.map((range, index) => (
+                <div className="pdf-proposed-range" key={`${range.start}-${range.end}`}>
+                  <strong>Child {index + 1}: pages {range.start}–{range.end}</strong>
+                  {range.boundaryReason && (
+                    <span>Boundary confidence {Math.round((range.confidence ?? 0) * 100)}%</span>
+                  )}
+                  <label>
+                    Template for this child
+                    <select
+                      aria-label={`Template for child ${index + 1}`}
+                      value={range.templateId ?? ""}
+                      onChange={(event) => assignProposalTemplate(index, event.currentTarget.value)}
+                    >
+                      <option value="">Detect after splitting</option>
+                      {templateOptions.map((template) => (
+                        <option key={template.id} value={template.id}>
+                          {template.key} · v{template.version}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {index < splitProposal.ranges.length - 1 && (
+                    <div className="pdf-boundary-actions">
+                      <button type="button" className="filter-reset" onClick={() => mergeProposalRange(index)}>
+                        Merge with next
+                      </button>
+                      {range.end > range.start && (
+                        <button type="button" className="filter-reset" onClick={() => splitProposalRange(index)}>
+                          Split this range
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              ))}
+            </section>
+          )}
           <ol className="pdf-split-pages">
-            {splitPages.map(({ page, text }) => <li key={page}><strong>Page {page}</strong><span>{text}</span></li>)}
+            {splitPages.map(({ page, text }) => {
+              const rangeIndex = splitProposal?.ranges.findIndex((range) => range.end === page);
+              const boundaryRange = rangeIndex !== undefined && rangeIndex >= 0
+                ? splitProposal?.ranges[rangeIndex]
+                : undefined;
+              const nextRange = rangeIndex !== undefined && rangeIndex >= 0
+                ? splitProposal?.ranges[rangeIndex + 1]
+                : undefined;
+              const pageClassification = splitProposal?.pages[page - 1];
+              return (
+                <li className="pdf-page-thumbnail" key={page}>
+                  <strong>Page {page}</strong>
+                  {pageClassification && (
+                    <small>
+                      {pageClassification.kind}
+                      {pageClassification.templateKey ? ` · ${pageClassification.templateKey}` : ""}
+                      {` · ${Math.round(pageClassification.confidence * 100)}%`}
+                    </small>
+                  )}
+                  <span>{text}</span>
+                  {rangeIndex !== undefined && boundaryRange && nextRange && (
+                    <label className="pdf-boundary-marker">
+                      Break after page {page}
+                      <input
+                        type="range"
+                        aria-label={`Boundary after page ${page}`}
+                        min={boundaryRange.start}
+                        max={nextRange.end - 1}
+                        value={page}
+                        onChange={(event) => adjustProposalBoundary(rangeIndex, Number(event.currentTarget.value))}
+                      />
+                    </label>
+                  )}
+                </li>
+              );
+            })}
           </ol>
           {splitError && <p className="upload-error" role="alert">{splitError}</p>}
-          <button type="button" className="app-primary" disabled={splitting || splitPages.length < 2} onClick={() => void splitDocument()}>
-            {splitting ? "Splitting…" : "Create child documents"}
-          </button>
+          <div className="pdf-split-approvals">
+            <button type="button" className="app-primary" disabled={splitting || splitPages.length < 2} onClick={() => void splitDocument("all")}>
+              {splitting ? "Splitting…" : "Approve all & split"}
+            </button>
+            <button
+              type="button"
+              className="filter-reset"
+              disabled={splitting || proposingBoundaries || !splitProposal}
+              onClick={() => void splitDocument("high-confidence")}
+            >
+              Approve high-confidence only
+            </button>
+          </div>
         </section>
       )}
     </main>

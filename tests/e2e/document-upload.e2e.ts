@@ -126,8 +126,15 @@ test("signs in, uploads a document and detects a duplicate", async ({ page, requ
 
   if (!process.env.DATABASE_ADMIN_URL) throw new Error("Admin database connection is unavailable.");
   const splitPdf = await PDFDocument.create();
-  for (const pageNumber of [1, 2, 3, 4]) {
-    splitPdf.addPage().drawText(`Synthetic document page ${pageNumber}`);
+  const splitPages = [
+    ["INVOICE", "Invoice No: SYN-001", "Page 1 of 2"],
+    ["Line items continue", "Page 2 of 2"],
+    ["END OF DOCUMENT"],
+    ["RECEIPT", "Merchant: Synthetic Market", "Page 1 of 1"],
+  ];
+  for (const lines of splitPages) {
+    const pdfPage = splitPdf.addPage();
+    lines.forEach((line, index) => pdfPage.drawText(line, { x: 40, y: 740 - index * 24 }));
   }
   const splitFileName = "split-bundle.pdf";
   await fileInput.setInputFiles({
@@ -148,9 +155,14 @@ test("signs in, uploads a document and detects a duplicate", async ({ page, requ
   const splitParentRow = page.locator(".document-list li").filter({ hasText: splitFileName });
   await splitParentRow.getByRole("button", { name: "Split PDF" }).click();
   await expect(page.getByRole("dialog")).toBeVisible();
-  await expect(page.getByText("Synthetic document page 1")).toBeVisible();
-  await page.getByLabel("Page ranges").fill("1-2, 3-4");
-  await page.getByRole("button", { name: "Create child documents" }).click();
+  await expect(page.locator(".pdf-page-thumbnail")).toHaveCount(4);
+  await page.getByRole("button", { name: "Propose boundaries" }).click();
+  await expect(page.getByText("Child 1: pages 1–3")).toBeVisible();
+  await expect(page.getByText("Child 2: pages 4–4")).toBeVisible();
+  await page.getByLabel("Boundary after page 3").press("ArrowLeft");
+  await expect(page.getByText("Child 1: pages 1–2")).toBeVisible();
+  await expect(page.getByText("Child 2: pages 3–4")).toBeVisible();
+  await page.getByRole("button", { name: "Approve all & split" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("link", {
     name: `Download ${splitFileName} (pages 1-2)`,

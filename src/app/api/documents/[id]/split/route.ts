@@ -1,10 +1,10 @@
 import { createHash, randomUUID } from "node:crypto";
 import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray, isNull, or } from "drizzle-orm";
 import { z } from "zod";
 import { AuthorizationError, requireRole } from "@/auth/authorization";
 import { withTenant } from "@/db";
-import { auditEvents, documents } from "@/db/schema";
+import { auditEvents, documents, templates } from "@/db/schema";
 import { PdfSplitError, splitPdfByPageRanges } from "@/documents/pdf-split";
 import { preprocessDocument } from "@/extraction/preprocess";
 import { getObjectStorage, StorageNotConfiguredError } from "@/storage/s3";
@@ -17,6 +17,9 @@ const splitRequestSchema = z.object({
   ranges: z.array(z.object({
     start: z.number().int().min(1),
     end: z.number().int().min(1),
+    templateId: z.uuid().optional(),
+    confidence: z.number().min(0).max(1).optional(),
+    boundaryReason: z.enum(["template_change", "separator", "page_number_reset"]).optional(),
   }).strict()).min(2).max(100),
 }).strict();
 
@@ -120,6 +123,25 @@ export async function POST(request: Request, { params }: RouteContext) {
       return Response.json({ error: "Only PDF documents can be split." }, { status: 415 });
     }
 
+    const assignedTemplateIds = [...new Set(parsed.data.ranges.flatMap((range) =>
+      range.templateId ? [range.templateId] : [],
+    ))];
+    const assignedTemplates = assignedTemplateIds.length
+      ? await withTenant(actor.tenantId, (tx) =>
+        tx.select({
+          id: templates.id,
+          version: templates.version,
+        }).from(templates).where(and(
+          inArray(templates.id, assignedTemplateIds),
+          eq(templates.status, "active"),
+          or(isNull(templates.tenantId), eq(templates.tenantId, actor.tenantId)),
+        )),
+      )
+      : [];
+    if (assignedTemplates.length !== assignedTemplateIds.length) {
+      return Response.json({ error: "A selected template is no longer available." }, { status: 400 });
+    }
+
     storage = await getObjectStorage();
     const object = await storage.client.send(new GetObjectCommand({
       Bucket: storage.bucket,
@@ -142,6 +164,9 @@ export async function POST(request: Request, { params }: RouteContext) {
         parentDocumentId: document.id,
         pageStart: range.start,
         pageEnd: range.end,
+        templateId: range.templateId,
+        templateVersion: assignedTemplates.find((template) => template.id === range.templateId)?.version,
+        boundaryConfidence: range.confidence,
         name: `${document.name} (pages ${range.start}-${range.end})`,
         storageKey: `${actor.tenantId}/${childId}`,
         sha256,
@@ -196,6 +221,9 @@ export async function POST(request: Request, { params }: RouteContext) {
           parentDocumentId: document.id,
           pageStart: child.pageStart,
           pageEnd: child.pageEnd,
+          ...(child.templateId && child.templateVersion
+            ? { templateId: child.templateId, templateVersion: child.templateVersion }
+            : {}),
         },
       }))).returning({
         id: documents.id,
@@ -204,13 +232,18 @@ export async function POST(request: Request, { params }: RouteContext) {
         parentDocumentId: documents.parentDocumentId,
         pageStart: documents.pageStart,
         pageEnd: documents.pageEnd,
+        metadata: documents.metadata,
       });
       await tx.insert(auditEvents).values({
         tenantId: actor.tenantId,
         action: "document.split",
         entityType: "document",
         entityId: document.id,
-        payload: { childDocumentIds: rows.map((row) => row.id), pageCount: split.pageCount },
+        payload: {
+          childDocumentIds: rows.map((row) => row.id),
+          pageCount: split.pageCount,
+          ranges: parsed.data.ranges,
+        },
       });
       return rows;
     });
