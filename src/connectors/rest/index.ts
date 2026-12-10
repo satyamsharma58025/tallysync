@@ -175,6 +175,7 @@ export function createRestConnector(client: HttpClient = safeHttpClient): Connec
     category: "rest",
     authType: "apiKey",
     configSchema: restConfigSchema,
+    mappingTargetSchema: z.record(z.string(), z.unknown()),
     async test(config) {
       await client.validate(config.url);
       buildHeaders(config, await authHeader(config, client));

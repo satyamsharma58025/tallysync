@@ -66,6 +66,7 @@ export function createWebhookConnector(client: SafeClient = safeHttpClient): Con
     category: "webhook",
     authType: "none",
     configSchema: webhookConfigSchema,
+    mappingTargetSchema: z.record(z.string(), z.unknown()),
     async test(config) {
       mergeConfiguredHeaders(config.headers, parseSecretHeaders(config.secretHeadersJson));
       await client.validate(config.url);

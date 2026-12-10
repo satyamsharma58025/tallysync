@@ -536,6 +536,7 @@ export function createGoogleSheetsConnector(client: HttpClient = safeHttpClient)
     category: "spreadsheet",
     authType: "oauth2",
     configSchema: googleSheetsConfigSchema,
+    mappingTargetSchema: z.record(z.string(), z.unknown()),
     async test(config) {
       const token = await accessToken(config, client);
       const tabs = await getSpreadsheetTabs(config, token, client);

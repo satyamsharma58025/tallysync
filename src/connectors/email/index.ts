@@ -98,6 +98,7 @@ export function createEmailConnector(
     category: "email",
     authType: "basic",
     configSchema: emailConfigSchema,
+    mappingTargetSchema: z.object({ subject: z.string(), text: z.string() }),
     async test(config) {
       try {
         const verified = await createTransporter(config).verify();

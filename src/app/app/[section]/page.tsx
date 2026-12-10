@@ -1,8 +1,15 @@
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+import Link from "next/link";
+import { eq } from "drizzle-orm";
 import {
   Archive, Boxes, Cable, CircleGauge, ScrollText,
   Settings, TableProperties, Workflow,
 } from "lucide-react";
+import { AuthorizationError, requireRole } from "@/auth/authorization";
+import { withTenant } from "@/db";
+import { connections } from "@/db/schema";
+
+export const instant = false;
 
 const sections = {
   documents: {
@@ -68,6 +75,57 @@ export default async function WorkspaceSection({
   const page = Object.entries(sections).find(([key]) => key === section)?.[1];
   if (!page) notFound();
   const Icon = page.icon;
+
+  if (section === "integrations") {
+    let actor;
+    try {
+      actor = await requireRole("owner", "admin", "reviewer", "viewer");
+    } catch (error) {
+      if (error instanceof AuthorizationError) {
+        if (error.status === 401) redirect("/sign-in");
+        notFound();
+      }
+      throw error;
+    }
+
+    const existingConnections = await withTenant(actor.tenantId, (tx) =>
+      tx.select({
+        id: connections.id,
+        name: connections.name,
+        connectorId: connections.connectorId,
+        status: connections.status,
+      }).from(connections)
+        .where(eq(connections.tenantId, actor.tenantId))
+        .orderBy(connections.name),
+    );
+
+    return (
+      <main className="app-content">
+        <div className="app-heading">
+          <div><p>PRIMARY WORKSPACE</p><h1>{page.title}</h1></div>
+        </div>
+        {existingConnections.length ? (
+          <section className="connection-list">
+            {existingConnections.map((connection) => (
+              <article key={connection.id}>
+                <div>
+                  <strong>{connection.name}</strong>
+                  <span>{connection.connectorId} · {connection.status}</span>
+                </div>
+                <Link href={`/app/integrations/${connection.id}/mapping`}>Edit mapping</Link>
+              </article>
+            ))}
+          </section>
+        ) : (
+          <section className="app-empty">
+            <span className="empty-icon"><Icon size={26} /></span>
+            <h2>{page.action}</h2>
+            <p>{page.description} Connection setup is not available yet.</p>
+          </section>
+        )}
+      </main>
+    );
+  }
 
   return (
     <main className="app-content">

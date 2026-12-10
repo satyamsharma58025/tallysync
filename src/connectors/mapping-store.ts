@@ -1,0 +1,75 @@
+import { and, desc, eq, isNull, or } from "drizzle-orm";
+import { withTenant } from "../db";
+import { connections, mappings, templates } from "../db/schema";
+import { schemaFieldPaths } from "./mapping-rules";
+import type { MappingRule } from "./mapping-rules";
+
+export async function saveMappingVersion(
+  tenantId: string,
+  input: {
+    connectionId: string;
+    templateId: string;
+    templateVersion: number;
+    rules: MappingRule[];
+  },
+) {
+  return withTenant(tenantId, async (tx) => {
+    const [connection] = await tx.select({ id: connections.id })
+      .from(connections)
+      .where(and(
+        eq(connections.id, input.connectionId),
+        eq(connections.tenantId, tenantId),
+      ))
+      .for("update")
+      .limit(1);
+    if (!connection) return { state: "connection_not_found" as const };
+
+    const [template] = await tx.select({
+      id: templates.id,
+      jsonSchema: templates.jsonSchema,
+    })
+      .from(templates)
+      .where(and(
+        eq(templates.id, input.templateId),
+        eq(templates.version, input.templateVersion),
+        eq(templates.status, "active"),
+        or(isNull(templates.tenantId), eq(templates.tenantId, tenantId)),
+      ))
+      .limit(1);
+    if (!template) return { state: "template_not_found" as const };
+
+    const availableSourcePaths = new Set(schemaFieldPaths(template.jsonSchema));
+    if (input.rules.some((rule) => !availableSourcePaths.has(rule.sourcePath))) {
+      return { state: "invalid_source_path" as const };
+    }
+
+    const [latest] = await tx.select({ version: mappings.version })
+      .from(mappings)
+      .where(and(
+        eq(mappings.tenantId, tenantId),
+        eq(mappings.templateId, input.templateId),
+        eq(mappings.templateVersion, input.templateVersion),
+        eq(mappings.connectionId, input.connectionId),
+      ))
+      .orderBy(desc(mappings.version))
+      .limit(1);
+
+    const [mapping] = await tx.insert(mappings).values({
+      tenantId,
+      templateId: input.templateId,
+      templateVersion: input.templateVersion,
+      connectionId: input.connectionId,
+      version: (latest?.version ?? 0) + 1,
+      rules: input.rules,
+      status: "draft",
+    }).returning({
+      id: mappings.id,
+      version: mappings.version,
+      status: mappings.status,
+      rules: mappings.rules,
+      createdAt: mappings.createdAt,
+    });
+    if (!mapping) throw new Error("Mapping version was not created.");
+    return { state: "saved" as const, mapping };
+  });
+}

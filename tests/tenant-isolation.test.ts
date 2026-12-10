@@ -4,6 +4,7 @@ import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { and, eq } from "drizzle-orm";
 import { getDatabase, withTenant } from "../src/db";
+import { saveMappingVersion } from "../src/connectors/mapping-store";
 import {
   auditEvents,
   connections,
@@ -75,7 +76,7 @@ describe.skipIf(!integration)("PostgreSQL tenant row security", () => {
         tenantId: tenantA,
         key: `test-${uniqueSuffix}`,
         version: 1,
-        jsonSchema: {},
+        jsonSchema: { type: "object", properties: { total: { type: "number" } } },
       });
       await tx.insert(extractionRuns).values({
         id: runA,
@@ -348,5 +349,43 @@ describe.skipIf(!integration)("PostgreSQL tenant row security", () => {
     expect(await withTenant(tenantB, (tx) =>
       tx.select().from(extractedFields).where(eq(extractedFields.id, fieldB)),
     )).toMatchObject([{ value: 20 }]);
+  });
+
+  it("creates mapping versions only for tenant-owned connections and visible templates", async () => {
+    const result = await saveMappingVersion(tenantA, {
+      connectionId: connectionA,
+      templateId: templateA,
+      templateVersion: 1,
+      rules: [{
+        sourcePath: "total",
+        destinationPath: "amount",
+        transform: { type: "identity" },
+      }],
+    });
+    expect(result.state).toBe("saved");
+    if (result.state === "saved") expect(result.mapping.version).toBe(2);
+
+    await expect(saveMappingVersion(tenantA, {
+      connectionId: connectionB,
+      templateId: templateA,
+      templateVersion: 1,
+      rules: [],
+    })).resolves.toMatchObject({ state: "connection_not_found" });
+    await expect(saveMappingVersion(tenantA, {
+      connectionId: connectionA,
+      templateId: templateB,
+      templateVersion: 1,
+      rules: [],
+    })).resolves.toMatchObject({ state: "template_not_found" });
+    await expect(saveMappingVersion(tenantA, {
+      connectionId: connectionA,
+      templateId: templateA,
+      templateVersion: 1,
+      rules: [{
+        sourcePath: "unknown",
+        destinationPath: "amount",
+        transform: { type: "identity" },
+      }],
+    })).resolves.toMatchObject({ state: "invalid_source_path" });
   });
 });
