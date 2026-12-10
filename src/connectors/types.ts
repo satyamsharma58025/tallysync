@@ -28,6 +28,12 @@ export interface ConnectorDeliveryResult {
   retryable: boolean;
 }
 
+export interface ConnectorRenderedOutput {
+  body: string | Uint8Array<ArrayBuffer>;
+  contentType: string;
+  filename: string;
+}
+
 export interface Connector<
   TConfig extends Record<string, unknown> = Record<string, unknown>,
   TPayload = unknown,
@@ -38,6 +44,7 @@ export interface Connector<
   authType: ConnectorAuthType;
   configSchema: z.ZodType<TConfig>;
   mappingTargetSchema?: z.ZodType;
+  renderOutput?(payload: unknown, format: string): Promise<ConnectorRenderedOutput>;
   test(config: TConfig): Promise<ConnectorTestResult>;
   dryRun(payload: TPayload, config: TConfig): Promise<ConnectorDryRunResult>;
   deliver(

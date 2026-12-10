@@ -50,4 +50,12 @@ describe("connector registry", () => {
     const mismatched = new ConnectorRegistry([{ id: "first", load: async () => makeConnector("other") }]);
     await expect(mismatched.get("first")).rejects.toThrow("Connector loader first returned other.");
   });
+
+  it("loads the download exporter lazily through the shared registry", async () => {
+    const { connectorRegistry } = await import("../../src/connectors");
+    const connector = await connectorRegistry.get("download");
+
+    expect(connector.id).toBe("download");
+    expect(connector.renderOutput).toBeTypeOf("function");
+  });
 });

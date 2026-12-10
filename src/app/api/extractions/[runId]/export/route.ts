@@ -1,31 +1,14 @@
-import writeExcelFile from "write-excel-file/node";
 import { z } from "zod";
 import { and, asc, eq } from "drizzle-orm";
 import { AuthorizationError, requireRole } from "@/auth/authorization";
+import { connectorRegistry } from "@/connectors";
 import { withTenant } from "@/db";
 import { documents, extractedFields, extractionRuns, templates } from "@/db/schema";
 import { restoreExtractedData } from "@/extraction/field-values";
 import { documentIdSchema } from "@/storage/upload-validation";
 
 const memberRoles = ["owner", "admin", "reviewer", "uploader", "viewer"] as const;
-const formatSchema = z.enum(["json", "csv", "xlsx"]);
-
-function fieldDisplayValue(value: unknown) {
-  if (typeof value === "string") return value;
-  if (value === null || typeof value === "number" || typeof value === "boolean") return String(value);
-  return JSON.stringify(value) ?? "";
-}
-
-function csvCell(value: unknown) {
-  let text = fieldDisplayValue(value);
-  if (typeof value === "string" && /^[=+\-@\t\r]/.test(text)) text = `'${text}`;
-  return `"${text.replaceAll('"', '""')}"`;
-}
-
-function downloadName(name: string, format: string) {
-  const stem = name.replace(/\.[^.]+$/, "").replace(/[^\x20-\x7e"\\/]/g, "_").slice(0, 180);
-  return `${stem || "extraction"}.${format}`;
-}
+const formatSchema = z.enum(["json", "csv", "xlsx", "xml"]);
 
 export async function GET(
   request: Request,
@@ -76,48 +59,19 @@ export async function GET(
         ))
         .orderBy(asc(extractedFields.path)),
     );
-    const filename = downloadName(context.documentName, format.data);
-    const headers = {
-      "Content-Disposition": `attachment; filename="${filename}"`,
-      "Cache-Control": "private, no-store",
-    };
-
-    if (format.data === "json") {
-      return Response.json({
-        document: context.documentName,
-        template: { key: context.templateKey, version: context.templateVersion },
-        data: restoreExtractedData(fields),
-      }, { headers });
-    }
-
-    if (format.data === "csv") {
-      const csv = [
-        `${csvCell("path")},${csvCell("value")}`,
-        ...fields.map((field) => `${csvCell(field.path)},${csvCell(field.value)}`),
-      ].join("\r\n");
-      return new Response(csv, {
-        headers: {
-          ...headers,
-          "Content-Type": "text/csv; charset=utf-8",
-        },
-      });
-    }
-
-    const rows = fields.map((field) => ({
-      path: field.path,
-      value: fieldDisplayValue(field.value),
-    }));
-    const workbook = await writeExcelFile(rows, {
-      sheet: "Approved extraction",
-      columns: [
-        { header: "Path", value: (row) => row.path, width: 40 },
-        { header: "Value", value: (row) => row.value, width: 60 },
-      ],
-    }).toBuffer();
-    return new Response(new Uint8Array(workbook), {
+    const connector = await connectorRegistry.get("download");
+    if (!connector.renderOutput) throw new Error("Download connector does not support rendered exports.");
+    const output = await connector.renderOutput({
+      document: context.documentName,
+      template: { key: context.templateKey, version: context.templateVersion },
+      data: restoreExtractedData(fields),
+      fields,
+    }, format.data);
+    return new Response(output.body, {
       headers: {
-        ...headers,
-        "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "Content-Disposition": `attachment; filename="${output.filename}"`,
+        "Cache-Control": "private, no-store",
+        "Content-Type": output.contentType,
       },
     });
   } catch (error) {
