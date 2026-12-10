@@ -5,4 +5,8 @@ export const connectorRegistry = new ConnectorRegistry([
     id: "download",
     load: async () => (await import("./download/index")).downloadConnector,
   },
+  {
+    id: "webhook",
+    load: async () => (await import("./webhook/index")).webhookConnector,
+  },
 ]);

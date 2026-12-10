@@ -115,6 +115,12 @@ const knownErrors: Record<string, Omit<ConnectorErrorPresentation, "code">> = {
     fix: "Use a public HTTPS destination endpoint that your organization controls.",
     action: "edit_connection",
   },
+  RESPONSE_TOO_LARGE: {
+    title: "The destination response was too large",
+    cause: "The response exceeded the connector's safety limit.",
+    fix: "Configure the destination to return a smaller response body.",
+    action: "edit_connection",
+  },
   CIRCUIT_OPEN: {
     title: "Deliveries are paused for this connection",
     cause: "Repeated destination failures opened the connection circuit breaker.",

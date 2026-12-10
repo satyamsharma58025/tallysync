@@ -23,6 +23,8 @@
 - Approving a reviewed extraction now enqueues every active mapping for its template version. Reviewers can manually enqueue a delivery or bulk-enqueue approved runs; re-delivery across approved runs for a mapping version is owner/admin-only and requires an explicit confirmation field.
 - Connector failures now use stable error codes with neutral titles, causes, fixes, and action types (reconnect, edit mapping/connection, retry). Unknown errors intentionally receive generic guidance rather than exposing connector response text.
 - The tenant-scoped delivery status endpoint returns this safe error presentation and action type without returning raw connector error details; delivery-page action handlers will consume it in the Stage 4 UI block.
+- Approved extraction exports now use the lazy `download` connector for JSON, CSV, XLSX, and XML. XML values are escaped and CSV formulas are neutralized; on-demand exports are intentionally not queued as deliveries.
+- The webhook connector signs `timestamp.body` with HMAC-SHA256 and sends an idempotency key. Its HTTPS client resolves each target immediately before connecting, pins the vetted DNS address, rejects non-public IPv4/IPv6 (including mapped IPv4), disallows cross-origin redirects, and caps redirects, response bytes, and request time. Dry-run masks query values and all configured header values.
 
 ## Dependency audit
 
