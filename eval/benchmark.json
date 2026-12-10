@@ -98,5 +98,73 @@
     "id": "generic-007",
     "document": "Activity Log\nDate: 2025-09-30\nActivity | Count | Amount\nType A | 2 | 18\nType B | 3 | 27\nTotal: 45",
     "expected": { "title": "Activity Log", "report_date": "2025-09-30", "headers": ["Activity", "Count", "Amount"], "rows": [{ "label": "Type A", "count": 2, "amount": 18 }, { "label": "Type B", "count": 3, "amount": 27 }], "total": 45 }
+  },
+  {
+    "id": "invoice-007",
+    "pages": [
+      { "text": "FACTURA\nProveedor: Taller Norte\nNúmero: TN-2025-041\nFecha: 2025-10-12\nMoneda: EUR\nPágina 1 de 2" },
+      { "text": "Concepto | Cantidad | Precio\nReparación | 2 | 45.00\nSubtotal: 90.00\nIVA: 18.00\nTotal: 108.00 EUR" }
+    ],
+    "expected": { "vendor": { "name": "Taller Norte" }, "invoice_number": "TN-2025-041", "invoice_date": "2025-10-12", "currency": "EUR", "line_items": [{ "description": "Reparación", "quantity": 2, "unit_price": 45 }], "subtotal": 90, "tax": 18, "total": 108 }
+  },
+  {
+    "id": "invoice-008",
+    "pages": [
+      { "text": "RECHNUNG\nLieferant: Linden Bürobedarf\nRechnungsnummer: LB-88\nRechnungsdatum: 2025-11-02\nWährung: EUR\nArtikel: Papier\nMenge: 4\nEinzelpreis: 3,50\nZwischensumme: 14,00\nSteuer: 2,66\nGesamtbetrag: 16,66", "scan": true }
+    ],
+    "expected": { "vendor": { "name": "Linden Bürobedarf" }, "invoice_number": "LB-88", "invoice_date": "2025-11-02", "currency": "EUR", "line_items": [{ "description": "Papier", "quantity": 4, "unit_price": 3.5 }], "subtotal": 14, "tax": 2.66, "total": 16.66 }
+  },
+  {
+    "id": "invoice-009",
+    "pages": [
+      { "text": "INVOICE\nVendor: Harbor Tools\nInvoice No: HT-9003\nInvoice Date: 2025-12-03\nCurrency: CAD\nItem: Fasteners\nQuantity: 3\nUnit price: 12.40\nSubtotal: 37.20\nTax: 1.86\nTotal: 39.06 CAD" }
+    ],
+    "expected": { "vendor": { "name": "Harbor Tools" }, "invoice_number": "HT-9003", "invoice_date": "2025-12-03", "currency": "CAD", "line_items": [{ "description": "Fasteners", "quantity": 3, "unit_price": 12.4 }], "subtotal": 37.2, "tax": 1.86, "total": 39.06 }
+  },
+  {
+    "id": "invoice-010",
+    "document": "FATTURA\nFornitore: Cartoleria Stella\nNumero fattura: CS-2025-77\nData fattura: 2025-12-11\nValuta: EUR\nArticolo: Penne\nQuantità: 5\nPrezzo unitario: 2,40\nImponibile: 12,00\nIVA: 2,64\nTotale: 14,64 EUR",
+    "expected": { "vendor": { "name": "Cartoleria Stella" }, "invoice_number": "CS-2025-77", "invoice_date": "2025-12-11", "currency": "EUR", "line_items": [{ "description": "Penne", "quantity": 5, "unit_price": 2.4 }], "subtotal": 12, "tax": 2.64, "total": 14.64 }
+  },
+  {
+    "id": "receipt-008",
+    "pages": [
+      { "text": "RECIBO\nComercio: Mercado Azul\nFecha: 2025-10-19\nMoneda: MXN\nArtículo: Café\nCantidad: 2\nPrecio unitario: 45,00\nSubtotal: 90,00\nImpuesto: 14,40\nTotal: 104,40 MXN", "scan": true }
+    ],
+    "expected": { "merchant": { "name": "Mercado Azul" }, "transaction_date": "2025-10-19", "currency": "MXN", "items": [{ "description": "Café", "quantity": 2, "unit_price": 45 }], "subtotal": 90, "tax": 14.4, "total": 104.4 }
+  },
+  {
+    "id": "receipt-009",
+    "pages": [
+      { "text": "KASSENBON\nHändler: Berg Apotheke\nDatum: 2025-11-13\nWährung: CHF\nArtikel: Seife\nAnzahl: 1\nPreis: 6.80\nGesamt: 6.80 CHF" }
+    ],
+    "expected": { "merchant": { "name": "Berg Apotheke" }, "transaction_date": "2025-11-13", "currency": "CHF", "items": [{ "description": "Seife", "quantity": 1, "unit_price": 6.8 }], "total": 6.8 }
+  },
+  {
+    "id": "receipt-010",
+    "pages": [
+      { "text": "RECIBO\nEstabelecimento: Livraria Horizonte\nData: 2025-12-05\nMoeda: BRL\nProduto: Caderno\nQuantidade: 3\nPreço unitário: 8,50\nTotal: 25,50 BRL" }
+    ],
+    "expected": { "merchant": { "name": "Livraria Horizonte" }, "transaction_date": "2025-12-05", "currency": "BRL", "items": [{ "description": "Caderno", "quantity": 3, "unit_price": 8.5 }], "total": 25.5 }
+  },
+  {
+    "id": "generic-008",
+    "pages": [
+      { "text": "Quarterly service summary\nPeriod: 2025-Q3\nCategory | Amount\nHosting | 240.00\nSupport | 60.00" },
+      { "text": "Category | Amount\nStorage | 25.00\nTotal | 325.00" }
+    ],
+    "expected": { "title": "Quarterly service summary", "headers": ["Category", "Amount"], "rows": [{ "label": "Hosting", "amount": 240 }, { "label": "Support", "amount": 60 }, { "label": "Storage", "amount": 25 }], "total": 325 }
+  },
+  {
+    "id": "generic-009",
+    "pages": [
+      { "text": "RESUMEN DE ENVÍOS\nFecha: 2025-11-30\nZona | Cantidad | Importe\nNorte | 4 | 36,00\nSur | 3 | 27,00\nTotal: 63,00", "scan": true }
+    ],
+    "expected": { "title": "RESUMEN DE ENVÍOS", "report_date": "2025-11-30", "headers": ["Zona", "Cantidad", "Importe"], "rows": [{ "label": "Norte", "amount": 36 }, { "label": "Sur", "amount": 27 }], "total": 63 }
+  },
+  {
+    "id": "generic-010",
+    "document": "월간 사용량 보고서\n날짜: 2025-12-01\n서비스 | 금액\n저장소 | 42.00\n지원 | 18.00\n합계 | 60.00",
+    "expected": { "title": "월간 사용량 보고서", "headers": ["서비스", "금액"], "rows": [{ "label": "저장소", "amount": 42 }, { "label": "지원", "amount": 18 }], "total": 60 }
   }
 ]

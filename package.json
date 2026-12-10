@@ -15,6 +15,7 @@
     "test": "vitest run",
     "test:e2e": "playwright test",
     "eval": "tsx eval/run.ts",
+    "eval:live": "tsx eval/live.ts",
     "worker": "node --conditions=react-server --import=tsx worker/index.ts"
   },
   "dependencies": {

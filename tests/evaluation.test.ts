@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { scoreEvaluation } from "../eval/score";
 
 describe("extraction evaluation harness", () => {
-  it("scores the 20 synthetic prediction fixtures against expected fields", async () => {
+  it("scores the synthetic prediction fixtures against expected fields", async () => {
     const [benchmarkText, predictionsText] = await Promise.all([
       readFile(join(process.cwd(), "eval", "benchmark.json"), "utf8"),
       readFile(join(process.cwd(), "eval", "predictions.json"), "utf8"),
@@ -13,9 +13,9 @@ describe("extraction evaluation harness", () => {
     const predictions = JSON.parse(predictionsText) as Parameters<typeof scoreEvaluation>[1];
     const metrics = scoreEvaluation(benchmark, predictions);
 
-    expect(benchmark).toHaveLength(20);
+    expect(benchmark).toHaveLength(30);
     expect(metrics).toMatchObject({
-      truePositives: 136,
+      truePositives: 227,
       falsePositives: 0,
       falseNegatives: 0,
       precision: 1,

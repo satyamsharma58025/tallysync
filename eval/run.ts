@@ -5,7 +5,11 @@ import { scoreEvaluation } from "./score";
 
 const goldenSchema = z.array(z.object({
   id: z.string().min(1),
-  document: z.string().min(1),
+  document: z.string().min(1).optional(),
+  pages: z.array(z.object({
+    text: z.string().min(1),
+    scan: z.boolean().optional(),
+  })).min(1).optional(),
   expected: z.unknown(),
 }));
 const predictionSchema = z.array(z.object({
@@ -29,9 +33,12 @@ async function main() {
   const cases = goldenSchema.parse(golden);
   const results = predictionSchema.parse(predictions);
   const previous = baselineSchema.parse(baseline);
-  if (cases.length !== 20) throw new Error(`Expected 20 golden documents, found ${cases.length}.`);
+  if (cases.length < 30) throw new Error(`Expected at least 30 golden documents, found ${cases.length}.`);
 
-  const metrics = scoreEvaluation(cases, results);
+  const metrics = scoreEvaluation(cases.map((testCase) => ({
+    ...testCase,
+    document: testCase.document ?? testCase.pages?.map((page) => page.text).join("\n") ?? "",
+  })), results);
   console.log([
     `Field precision: ${(metrics.precision * 100).toFixed(2)}%`,
     `Field recall: ${(metrics.recall * 100).toFixed(2)}%`,
