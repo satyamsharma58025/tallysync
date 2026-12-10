@@ -5,7 +5,7 @@ import { AuthorizationError, requireRole } from "@/auth/authorization";
 import { connectorRegistry } from "@/connectors";
 import { mappingRulesSchema, schemaFieldPaths } from "@/connectors/mapping-rules";
 import { withTenant } from "@/db";
-import { connections, mappings, templates } from "@/db/schema";
+import { connections, lookupTables, mappings, templates } from "@/db/schema";
 import { MappingEditor } from "./mapping-editor";
 
 const mappingViewRoles = ["owner", "admin", "reviewer", "viewer"] as const;
@@ -94,6 +94,12 @@ export default async function MappingPage({
       ))
       .orderBy(desc(mappings.version)),
   );
+  const availableLookupTables = await withTenant(actor.tenantId, (tx) =>
+    tx.select({ id: lookupTables.id, name: lookupTables.name })
+      .from(lookupTables)
+      .where(eq(lookupTables.tenantId, actor.tenantId))
+      .orderBy(lookupTables.name),
+  );
   const latest = versions[0];
   const parsedRules = mappingRulesSchema.safeParse(latest?.rules ?? []);
   if (!parsedRules.success) throw new Error("Stored mapping rules are invalid.");
@@ -122,6 +128,7 @@ export default async function MappingPage({
         templateVersion={selectedTemplate.version}
         sourceFields={schemaFieldPaths(selectedTemplate.jsonSchema)}
         destinationFields={schemaFieldPaths(destinationSchema)}
+        lookupTables={availableLookupTables}
         initialRules={parsedRules.data}
         versions={versions.map((version) => ({
           version: version.version,

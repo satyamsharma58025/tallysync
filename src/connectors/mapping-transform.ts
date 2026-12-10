@@ -7,6 +7,14 @@ import type { ZodType } from "zod";
 type ValueResult = { found: boolean; value?: unknown };
 type LookupTables = Record<string, Record<string, unknown>>;
 
+export function getMappingLookupTableIds(rulesValue: unknown) {
+  const parsed = mappingRulesSchema.safeParse(rulesValue);
+  if (!parsed.success) invalid("The saved mapping rules are invalid.");
+  return [...new Set(parsed.data.flatMap((rule) =>
+    rule.transform.type === "lookup" ? [rule.transform.tableId] : [],
+  ))];
+}
+
 function invalid(message: string): never {
   throw new ConnectorError("INVALID_MAPPING", message, false);
 }

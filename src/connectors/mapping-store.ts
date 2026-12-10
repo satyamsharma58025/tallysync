@@ -1,6 +1,6 @@
-import { and, desc, eq, isNull, or } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, or } from "drizzle-orm";
 import { withTenant } from "../db";
-import { connections, mappings, templates } from "../db/schema";
+import { connections, lookupTables, mappings, templates } from "../db/schema";
 import { schemaFieldPaths } from "./mapping-rules";
 import type { MappingRule } from "./mapping-rules";
 
@@ -49,6 +49,20 @@ export async function saveMappingVersion(
     });
     if (referencedPaths.some((path) => !availableSourcePaths.has(path))) {
       return { state: "invalid_source_path" as const };
+    }
+    const lookupTableIds = [...new Set(input.rules.flatMap((rule) =>
+      rule.transform.type === "lookup" ? [rule.transform.tableId] : [],
+    ))];
+    if (lookupTableIds.length) {
+      const availableTables = await tx.select({ id: lookupTables.id })
+        .from(lookupTables)
+        .where(and(
+          eq(lookupTables.tenantId, tenantId),
+          inArray(lookupTables.id, lookupTableIds),
+        ));
+      if (availableTables.length !== lookupTableIds.length) {
+        return { state: "lookup_table_not_found" as const };
+      }
     }
 
     const [latest] = await tx.select({ version: mappings.version })

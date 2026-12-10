@@ -1,16 +1,18 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import {
   auditEvents,
   connections,
   deliveries,
   deliveryEvents,
   extractedFields,
+  lookupEntries,
+  lookupTables as lookupTablesTable,
   mappings,
 } from "../src/db/schema";
 import { withTenant } from "../src/db";
 import { connectorRegistry } from "../src/connectors";
 import { ConnectorError, getConnectorErrorCode } from "../src/connectors/errors";
-import { executeMappingRules } from "../src/connectors/mapping-transform";
+import { executeMappingRules, getMappingLookupTableIds } from "../src/connectors/mapping-transform";
 import { decryptConnectionSecrets } from "../src/connectors/tenant-key-store";
 import { redactSensitiveValues } from "../src/connectors/secrets";
 import { withConnectionDeliveryLimit } from "../src/queue/delivery-limits";
@@ -169,10 +171,47 @@ export async function processDelivery(
   let requestSnapshot: unknown;
 
   try {
+    const lookupTableIds = getMappingLookupTableIds(delivery.mappingRules);
+    const lookups = lookupTableIds.length
+      ? await withTenant(tenantId, async (tx) => {
+        const availableTables = await tx.select({ id: lookupTablesTable.id })
+          .from(lookupTablesTable)
+          .where(and(
+            eq(lookupTablesTable.tenantId, tenantId),
+            inArray(lookupTablesTable.id, lookupTableIds),
+          ));
+        if (availableTables.length !== lookupTableIds.length) return null;
+        const rows = await tx.select({
+          tableId: lookupEntries.lookupTableId,
+          key: lookupEntries.key,
+          value: lookupEntries.value,
+        }).from(lookupEntries)
+          .where(and(
+            eq(lookupEntries.tenantId, tenantId),
+            inArray(lookupEntries.lookupTableId, lookupTableIds),
+          ));
+        const entriesByTable = new Map<string, Array<{ key: string; value: unknown }>>();
+        for (const row of rows) {
+          const entries = entriesByTable.get(row.tableId) ?? [];
+          entries.push({ key: row.key, value: row.value });
+          entriesByTable.set(row.tableId, entries);
+        }
+        return Object.fromEntries(availableTables.map((table) => [
+          table.id,
+          Object.fromEntries((entriesByTable.get(table.id) ?? []).map((entry) => [
+            entry.key,
+            entry.value,
+          ])),
+        ]));
+      })
+      : {};
+    if (!lookups) {
+      throw new ConnectorError("INVALID_MAPPING", "A configured lookup table is unavailable.", false);
+    }
     const mappedFields = executeMappingRules(
       sourceFields,
       delivery.mappingRules,
-      {},
+      lookups,
       connector.mappingTargetSchema,
     );
     const payload = {

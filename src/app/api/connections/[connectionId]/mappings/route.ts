@@ -41,6 +41,9 @@ export async function POST(
     if (result.state === "invalid_source_path") {
       return Response.json({ error: "A mapping refers to a field not present in the selected template." }, { status: 422 });
     }
+    if (result.state === "lookup_table_not_found") {
+      return Response.json({ error: "A referenced lookup table is not available in this workspace." }, { status: 404 });
+    }
     return Response.json(result.mapping, { status: 201 });
   } catch (error) {
     if (error instanceof AuthorizationError) {

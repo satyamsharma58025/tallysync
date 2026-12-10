@@ -281,6 +281,47 @@ export const tenantDataKeys = pgTable("tenant_data_keys", {
   }),
 ]).enableRLS();
 
+export const lookupTables = pgTable("lookup_tables", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  name: varchar("name", { length: 120 }).notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex("lookup_tables_tenant_id_id_idx").on(table.tenantId, table.id),
+  uniqueIndex("lookup_tables_tenant_name_idx").on(table.tenantId, table.name),
+  pgPolicy("lookup_tables_tenant_isolation", {
+    to: "docflow_app",
+    for: "all",
+    using: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,
+    withCheck: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,
+  }),
+]).enableRLS();
+
+export const lookupEntries = pgTable("lookup_entries", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  lookupTableId: uuid("lookup_table_id").notNull(),
+  key: varchar("key", { length: 500 }).notNull(),
+  value: jsonb("value").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex("lookup_entries_tenant_table_key_idx")
+    .on(table.tenantId, table.lookupTableId, table.key),
+  index("lookup_entries_tenant_table_idx").on(table.tenantId, table.lookupTableId),
+  foreignKey({
+    name: "lookup_entries_tenant_table_fk",
+    columns: [table.tenantId, table.lookupTableId],
+    foreignColumns: [lookupTables.tenantId, lookupTables.id],
+  }).onDelete("cascade"),
+  pgPolicy("lookup_entries_tenant_isolation", {
+    to: "docflow_app",
+    for: "all",
+    using: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,
+    withCheck: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,
+  }),
+]).enableRLS();
+
 export const mappings = pgTable("mappings", {
   id: uuid("id").primaryKey().defaultRandom(),
   tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),

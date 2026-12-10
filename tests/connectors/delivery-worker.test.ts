@@ -15,6 +15,8 @@ import {
   documents,
   extractedFields,
   extractionRuns,
+  lookupEntries,
+  lookupTables,
   mappings,
   templates,
 } from "../../src/db/schema";
@@ -42,6 +44,7 @@ const runId = randomUUID();
 const failedRunId = randomUUID();
 const connectionId = randomUUID();
 const mappingId = randomUUID();
+const lookupTableId = randomUUID();
 const successDeliveryId = randomUUID();
 const failedDeliveryId = randomUUID();
 const uniqueSuffix = randomUUID();
@@ -137,8 +140,21 @@ describe.skipIf(!integration)("connector delivery processing", () => {
       ]);
       await tx.insert(extractedFields).values([
         { tenantId, runId, path: "total", value: 42 },
+        { tenantId, runId, path: "vendor", value: "ACME" },
         { tenantId, runId: failedRunId, path: "total", value: 84 },
+        { tenantId, runId: failedRunId, path: "vendor", value: "ACME" },
       ]);
+      await tx.insert(lookupTables).values({
+        id: lookupTableId,
+        tenantId,
+        name: "delivery-worker-test",
+      });
+      await tx.insert(lookupEntries).values({
+        tenantId,
+        lookupTableId,
+        key: "ACME",
+        value: "supplies",
+      });
       await tx.insert(connections).values({
         id: connectionId,
         tenantId,
@@ -154,11 +170,22 @@ describe.skipIf(!integration)("connector delivery processing", () => {
         templateVersion: 1,
         connectionId,
         version: 1,
-        rules: [{
-          sourcePath: "total",
-          destinationPath: "amount",
-          transform: { type: "round", decimals: 0, mode: "round" },
-        }],
+        rules: [
+          {
+            sourcePath: "total",
+            destinationPath: "amount",
+            transform: { type: "round", decimals: 0, mode: "round" },
+          },
+          {
+            sourcePath: "vendor",
+            destinationPath: "vendor_category",
+            transform: {
+              type: "lookup",
+              tableId: lookupTableId,
+              defaultValue: "other",
+            },
+          },
+        ],
         status: "active",
       });
       await tx.insert(deliveries).values([
@@ -227,7 +254,7 @@ describe.skipIf(!integration)("connector delivery processing", () => {
       attempt: 1,
     });
     expect(connectorCalls.mock.calls[0]?.[0]).toMatchObject({
-      fields: { amount: 42 },
+      fields: { amount: 42, vendor_category: "supplies" },
     });
 
     const [persisted] = await withTenant(tenantId, (tx) =>

@@ -13,6 +13,8 @@ import {
   documents,
   extractedFields,
   extractionRuns,
+  lookupEntries,
+  lookupTables,
   memberships,
   mappings,
   reviews,
@@ -48,6 +50,10 @@ const deliveryA = randomUUID();
 const deliveryB = randomUUID();
 const deliveryEventA = randomUUID();
 const deliveryEventB = randomUUID();
+const lookupTableA = randomUUID();
+const lookupTableB = randomUUID();
+const lookupEntryA = randomUUID();
+const lookupEntryB = randomUUID();
 const uniqueSuffix = randomUUID();
 const db = integration ? getDatabase() : undefined;
 
@@ -124,6 +130,18 @@ describe.skipIf(!integration)("PostgreSQL tenant row security", () => {
         connectionId: connectionA,
         version: 1,
         rules: [],
+      });
+      await tx.insert(lookupTables).values({
+        id: lookupTableA,
+        tenantId: tenantA,
+        name: `lookup-a-${uniqueSuffix}`,
+      });
+      await tx.insert(lookupEntries).values({
+        id: lookupEntryA,
+        tenantId: tenantA,
+        lookupTableId: lookupTableA,
+        key: "shared",
+        value: "tenant-a",
       });
       await tx.insert(deliveries).values({
         id: deliveryA,
@@ -207,6 +225,18 @@ describe.skipIf(!integration)("PostgreSQL tenant row security", () => {
         mappingVersion: 1,
         idempotencyKey: `tenant-b-${uniqueSuffix}`,
       });
+      await tx.insert(lookupTables).values({
+        id: lookupTableB,
+        tenantId: tenantB,
+        name: `lookup-b-${uniqueSuffix}`,
+      });
+      await tx.insert(lookupEntries).values({
+        id: lookupEntryB,
+        tenantId: tenantB,
+        lookupTableId: lookupTableB,
+        key: "shared",
+        value: "tenant-b",
+      });
       await tx.insert(deliveryEvents).values({
         id: deliveryEventB,
         tenantId: tenantB,
@@ -232,6 +262,8 @@ describe.skipIf(!integration)("PostgreSQL tenant row security", () => {
       expect(await tx.select().from(documents).where(eq(documents.id, docB))).toHaveLength(0);
       expect(await tx.select().from(memberships).where(eq(memberships.userId, userB))).toHaveLength(0);
       expect(await tx.select().from(tenantDataKeys).where(eq(tenantDataKeys.tenantId, tenantB))).toHaveLength(0);
+      expect(await tx.select().from(lookupTables).where(eq(lookupTables.id, lookupTableB))).toHaveLength(0);
+      expect(await tx.select().from(lookupEntries).where(eq(lookupEntries.id, lookupEntryB))).toHaveLength(0);
 
       const updated = await tx.update(documents)
         .set({ name: "tampered" })
@@ -295,6 +327,16 @@ describe.skipIf(!integration)("PostgreSQL tenant row security", () => {
         .innerJoin(connections, eq(deliveries.connectionId, connections.id))
         .where(eq(deliveryEvents.id, deliveryEventB));
       expect(deliveryJoin).toHaveLength(0);
+      const lookupJoin = await tx.select({
+        key: lookupEntries.key,
+        tableName: lookupTables.name,
+      }).from(lookupEntries)
+        .innerJoin(lookupTables, and(
+          eq(lookupTables.id, lookupEntries.lookupTableId),
+          eq(lookupTables.tenantId, lookupEntries.tenantId),
+        ))
+        .where(eq(lookupEntries.id, lookupEntryB));
+      expect(lookupJoin).toHaveLength(0);
 
       expect(await tx.update(extractionRuns).set({ status: "tampered" })
         .where(eq(extractionRuns.id, runB)).returning()).toHaveLength(0);
@@ -303,6 +345,14 @@ describe.skipIf(!integration)("PostgreSQL tenant row security", () => {
       expect(await tx.update(connections).set({ name: "tampered" })
         .where(eq(connections.id, connectionB)).returning()).toHaveLength(0);
       expect(await tx.delete(mappings).where(eq(mappings.id, mappingB)).returning()).toHaveLength(0);
+      expect(await tx.update(lookupTables).set({ name: "tampered" })
+        .where(eq(lookupTables.id, lookupTableB)).returning()).toHaveLength(0);
+      expect(await tx.delete(lookupEntries).where(eq(lookupEntries.id, lookupEntryB)).returning())
+        .toHaveLength(0);
+      expect(await tx.delete(lookupTables).where(eq(lookupTables.id, lookupTableB)).returning())
+        .toHaveLength(0);
+      expect(await tx.update(lookupEntries).set({ value: "tampered" })
+        .where(eq(lookupEntries.id, lookupEntryB)).returning()).toHaveLength(0);
       expect(await tx.update(deliveries).set({ status: "dead" })
         .where(eq(deliveries.id, deliveryB)).returning()).toHaveLength(0);
     });
@@ -329,6 +379,14 @@ describe.skipIf(!integration)("PostgreSQL tenant row security", () => {
         idempotencyKey: `cross-tenant-${uniqueSuffix}`,
       }),
     )).rejects.toThrow();
+    await expect(withTenant(tenantA, (tx) =>
+      tx.insert(lookupEntries).values({
+        tenantId: tenantA,
+        lookupTableId: lookupTableB,
+        key: "cross-tenant",
+        value: "not-visible",
+      }),
+    )).rejects.toThrow();
 
     const bStillExists = await withTenant(tenantB, (tx) =>
       tx.select({
@@ -349,6 +407,9 @@ describe.skipIf(!integration)("PostgreSQL tenant row security", () => {
     expect(await withTenant(tenantB, (tx) =>
       tx.select().from(extractedFields).where(eq(extractedFields.id, fieldB)),
     )).toMatchObject([{ value: 20 }]);
+    expect(await withTenant(tenantB, (tx) =>
+      tx.select().from(lookupEntries).where(eq(lookupEntries.id, lookupEntryB)),
+    )).toMatchObject([{ value: "tenant-b" }]);
   });
 
   it("creates mapping versions only for tenant-owned connections and visible templates", async () => {
@@ -364,6 +425,27 @@ describe.skipIf(!integration)("PostgreSQL tenant row security", () => {
     });
     expect(result.state).toBe("saved");
     if (result.state === "saved") expect(result.mapping.version).toBe(2);
+
+    await expect(saveMappingVersion(tenantA, {
+      connectionId: connectionA,
+      templateId: templateA,
+      templateVersion: 1,
+      rules: [{
+        sourcePath: "total",
+        destinationPath: "mapped",
+        transform: { type: "lookup", tableId: lookupTableA, defaultValue: "unknown" },
+      }],
+    })).resolves.toMatchObject({ state: "saved" });
+    await expect(saveMappingVersion(tenantA, {
+      connectionId: connectionA,
+      templateId: templateA,
+      templateVersion: 1,
+      rules: [{
+        sourcePath: "total",
+        destinationPath: "mapped",
+        transform: { type: "lookup", tableId: lookupTableB, defaultValue: "unknown" },
+      }],
+    })).resolves.toMatchObject({ state: "lookup_table_not_found" });
 
     await expect(saveMappingVersion(tenantA, {
       connectionId: connectionB,

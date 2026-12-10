@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { mappingTransformSchema } from "@/connectors/mapping-rules";
 import type { MappingRule, MappingTransform } from "@/connectors/mapping-rules";
@@ -71,6 +72,7 @@ interface MappingEditorProps {
   templateVersion: number;
   sourceFields: string[];
   destinationFields: string[];
+  lookupTables: Array<{ id: string; name: string }>;
   initialRules: MappingRule[];
   versions: Array<{ version: number; status: string; createdAt: string }>;
 }
@@ -191,6 +193,7 @@ export function MappingEditor(props: MappingEditorProps) {
         <div className="mapping-version">
           <span>{props.connectorName}</span>
           <strong>{savedVersion ? `Saved draft v${savedVersion}` : "Draft mapping"}</strong>
+          <Link href="/app/lookups">Manage lookup tables</Link>
         </div>
       </div>
 
@@ -273,12 +276,17 @@ export function MappingEditor(props: MappingEditorProps) {
         </div>
         {rules.length ? (
           <ul className="mapping-rules-list">
-            {rules.map((rule) => (
-              <li key={`${rule.sourcePath}:${rule.destinationPath}`}>
-                <span>{rule.sourcePath ?? "(value from transform)"}</span><b aria-hidden="true">→</b><span>{rule.destinationPath}</span>
-                <label className="mapping-transform">
+            {rules.map((rule) => {
+              const lookupTransform = rule.transform.type === "lookup" ? rule.transform : null;
+              return (
+                <li key={`${rule.sourcePath}:${rule.destinationPath}`}>
+                  <span>{rule.sourcePath ?? "(value from transform)"}</span>
+                  <b aria-hidden="true">→</b>
+                  <span>{rule.destinationPath}</span>
+                  <div className="mapping-transform">
                   <span>Transform</span>
                   <select
+                    aria-label={`Transform type for ${rule.destinationPath}`}
                     value={rule.transform.type}
                     onChange={(event) => {
                       const type = transformTypes.find((candidate) => candidate === event.target.value);
@@ -305,18 +313,39 @@ export function MappingEditor(props: MappingEditorProps) {
                     value={transformDrafts[rule.destinationPath] ?? JSON.stringify(rule.transform, null, 2)}
                     onChange={(event) => updateTransform(rule, event.target.value)}
                   />
-                </label>
-                <button
-                  type="button"
-                  aria-label={`Remove mapping to ${rule.destinationPath}`}
-                  onClick={() => setRules((current) =>
-                    current.filter((entry) => entry.destinationPath !== rule.destinationPath),
+                  {lookupTransform && (
+                    <div className="mapping-transform">
+                      <span>Lookup table</span>
+                      <select
+                        aria-label={`Lookup table for ${rule.destinationPath}`}
+                        value={props.lookupTables.some((table) => table.id === lookupTransform.tableId)
+                          ? lookupTransform.tableId
+                          : ""}
+                        onChange={(event) => updateTransform(rule, JSON.stringify({
+                          ...lookupTransform,
+                          tableId: event.target.value,
+                        }, null, 2))}
+                      >
+                        <option value="" disabled>Select a lookup table</option>
+                        {props.lookupTables.map((table) => (
+                          <option key={table.id} value={table.id}>{table.name}</option>
+                        ))}
+                      </select>
+                    </div>
                   )}
-                >
-                  Remove
-                </button>
-              </li>
-            ))}
+                  </div>
+                  <button
+                    type="button"
+                    aria-label={`Remove mapping to ${rule.destinationPath}`}
+                    onClick={() => setRules((current) =>
+                      current.filter((entry) => entry.destinationPath !== rule.destinationPath),
+                    )}
+                  >
+                    Remove
+                  </button>
+                </li>
+              );
+            })}
           </ul>
         ) : <p className="mapping-hint">Choose a source field, then a destination field to connect them.</p>}
       </section>
