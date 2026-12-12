@@ -398,6 +398,48 @@ export const connections = pgTable("connections", {
   }),
 ]).enableRLS();
 
+export const folderWatches = pgTable("folder_watches", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  connectionId: uuid("connection_id").notNull(),
+  provider: varchar("provider", { length: 24 }).$type<"google_drive" | "onedrive">().notNull(),
+  folderId: text("folder_id").notNull(),
+  folderName: varchar("folder_name", { length: 240 }).notNull(),
+  templateKey: varchar("template_key", { length: 120 }).notNull().default("auto"),
+  templateVersion: integer("template_version"),
+  status: varchar("status", { length: 32 })
+    .$type<"active" | "paused" | "reauthorization_required" | "disconnected">()
+    .notNull()
+    .default("active"),
+  lastPolledAt: timestamp("last_polled_at", { withTimezone: true }),
+  lastErrorCode: varchar("last_error_code", { length: 120 }),
+  lastErrorAt: timestamp("last_error_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex("folder_watches_tenant_id_id_idx").on(table.tenantId, table.id),
+  uniqueIndex("folder_watches_tenant_connection_folder_idx")
+    .on(table.tenantId, table.connectionId, table.folderId),
+  index("folder_watches_tenant_status_idx").on(table.tenantId, table.status),
+  foreignKey({
+    name: "folder_watches_tenant_connection_fk",
+    columns: [table.tenantId, table.connectionId],
+    foreignColumns: [connections.tenantId, connections.id],
+  }).onDelete("cascade"),
+  check("folder_watches_provider_check", sql`${table.provider} in ('google_drive', 'onedrive')`),
+  check("folder_watches_status_check", sql`${table.status} in ('active', 'paused', 'reauthorization_required', 'disconnected')`),
+  check("folder_watches_template_version_check", sql`
+    (${table.templateKey} = 'auto' and ${table.templateVersion} is null)
+    or (${table.templateKey} <> 'auto' and (${table.templateVersion} is null or ${table.templateVersion} > 0))
+  `),
+  pgPolicy("folder_watches_tenant_isolation", {
+    to: "docflow_app",
+    for: "all",
+    using: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,
+    withCheck: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,
+  }),
+]).enableRLS();
+
 export const tenantDataKeys = pgTable("tenant_data_keys", {
   tenantId: uuid("tenant_id").primaryKey().references(() => tenants.id, { onDelete: "cascade" }),
   wrappedKey: jsonb("wrapped_key").$type<WrappedDataKey>().notNull(),
