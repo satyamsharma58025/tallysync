@@ -122,12 +122,19 @@ export const emailInboxes = pgTable("email_inboxes", {
   tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
   address: varchar("address", { length: 320 }).notNull().unique(),
   allowedSenders: text("allowed_senders").array().notNull().default([]),
+  provider: varchar("provider", { length: 16 }).$type<"webhook" | "imap">().notNull().default("webhook"),
+  encryptedCredentials: jsonb("encrypted_credentials")
+    .$type<Record<string, EncryptedSecret>>().notNull().default({}),
   replyWithStatus: boolean("reply_with_status").notNull().default(false),
   enabled: boolean("enabled").notNull().default(true),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [
   uniqueIndex("email_inboxes_tenant_id_id_idx").on(table.tenantId, table.id),
+  check("email_inboxes_provider_check", sql`${table.provider} in ('webhook', 'imap')`),
+  check("email_inboxes_imap_credentials_check", sql`
+    ${table.provider} <> 'imap' or ${table.encryptedCredentials} <> '{}'::jsonb
+  `),
   pgPolicy("email_inboxes_tenant_read", {
     to: "docflow_app",
     for: "select",

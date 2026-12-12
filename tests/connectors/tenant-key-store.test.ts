@@ -4,7 +4,7 @@ import postgres from "postgres";
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { integrationSuite } from "../integration-suite";
 import { withTenant } from "../../src/db";
-import { auditEvents, connections } from "../../src/db/schema";
+import { auditEvents, connections, emailInboxes } from "../../src/db/schema";
 import {
   decryptConnectionSecrets,
   encryptConnectionSecrets,
@@ -20,6 +20,7 @@ const integration = Boolean(process.env.DATABASE_URL && adminUrl && process.env.
 const owner = integration ? postgres(adminUrl!, { max: 1 }) : undefined;
 const tenantId = randomUUID();
 const connectionId = randomUUID();
+const emailInboxId = randomUUID();
 
 integrationSuite("tenant connector data-key rotation", integration, () => {
   beforeAll(async () => {
@@ -31,6 +32,17 @@ integrationSuite("tenant connector data-key rotation", integration, () => {
       tenantId,
       connectorId: "test",
       name: "Key rotation test connection",
+    }));
+    const encryptedCredentials = await encryptConnectionSecrets(tenantId, emailInboxId, {
+      host: "imap.example.test",
+      password: "test-imap-password",
+    });
+    await withTenant(tenantId, (tx) => tx.insert(emailInboxes).values({
+      id: emailInboxId,
+      tenantId,
+      address: `rotation-${tenantId}@example.test`,
+      provider: "imap",
+      encryptedCredentials,
     }));
   });
 
@@ -55,6 +67,7 @@ integrationSuite("tenant connector data-key rotation", integration, () => {
     await expect(rotateTenantDataKey(tenantId)).resolves.toEqual({
       version: 2,
       connectionCount: 1,
+      emailInboxCount: 1,
     });
     const rotatedKey = await getTenantDataKey(tenantId);
     expect(rotatedKey).not.toEqual(originalKey);
@@ -69,6 +82,20 @@ integrationSuite("tenant connector data-key rotation", integration, () => {
       connectionId,
       connection!.encryptedSecrets,
     )).resolves.toEqual({ apiKey: "test-credential-123" });
+    const [emailInbox] = await withTenant(tenantId, (tx) =>
+      tx.select({ encryptedCredentials: emailInboxes.encryptedCredentials })
+        .from(emailInboxes)
+        .where(eq(emailInboxes.id, emailInboxId)),
+    );
+    expect(emailInbox).toBeDefined();
+    await expect(decryptConnectionSecrets(
+      tenantId,
+      emailInboxId,
+      emailInbox!.encryptedCredentials,
+    )).resolves.toEqual({
+      host: "imap.example.test",
+      password: "test-imap-password",
+    });
 
     const audit = await withTenant(tenantId, (tx) =>
       tx.select().from(auditEvents).where(eq(auditEvents.action, "connector.secrets.rotated")),

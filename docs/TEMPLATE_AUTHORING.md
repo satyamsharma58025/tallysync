@@ -31,4 +31,4 @@ Live Claude evaluation requires `CLAUDE_API_KEY`; the owner can run it locally w
 
 The workflow compares template F1 with `eval/live-baseline.json` and fails when an accepted template regresses by more than two points. After reviewing a live run, accept it intentionally with `npm run eval:accept-live -- YYYY-MM-DD`, then commit the updated baseline. New templates without an accepted baseline are reported as unbaselined until accepted.
 
-Still deferred: a pre-upgrade system-template diff screen, workflow-level template version pinning, Google Drive/OneDrive folder watches, and IMAP polling. Automatic PDF boundary proposals and review are available; details are documented in [INGESTION.md](./INGESTION.md).
+Still deferred: workflow-level template version pinning and a dedicated folder-watch management UI. Google Drive/OneDrive folder polling and optional IMAP email polling are available; automatic PDF boundary proposals and review are documented in [INGESTION.md](./INGESTION.md).

@@ -1,0 +1,2 @@
+ALTER TABLE "email_inboxes" ADD COLUMN "provider" varchar(16) DEFAULT 'webhook' NOT NULL;--> statement-breakpoint
+ALTER TABLE "email_inboxes" ADD COLUMN "encrypted_credentials" jsonb DEFAULT '{}'::jsonb NOT NULL;

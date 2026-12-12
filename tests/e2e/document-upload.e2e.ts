@@ -763,6 +763,30 @@ test("signs in, uploads a document and detects a duplicate", async ({ page, requ
     await page.getByLabel("Allowed sender addresses").fill("mail-sender@example.test");
     await page.getByRole("button", { name: "Save email settings" }).click();
     await expect(page.getByRole("status")).toContainText("Inbound email settings saved");
+    const imapPassword = `local-imap-password-${runId}`;
+    await page.getByLabel("Inbound provider").selectOption("imap");
+    await page.getByLabel("IMAP hostname").fill("imap.example.test");
+    await page.getByLabel("IMAP username").fill("mailbox@example.test");
+    await page.getByLabel("IMAP password").fill(imapPassword);
+    await page.getByLabel("Accept incoming email").uncheck();
+    await page.getByRole("button", { name: "Save email settings" }).click();
+    await expect(page.getByText("IMAP polling settings saved. Credentials are encrypted at rest.")).toBeVisible();
+    const [storedImapInbox] = await admin`select provider, encrypted_credentials from email_inboxes
+      where tenant_id = ${user.default_tenant_id}`;
+    expect(storedImapInbox?.provider).toBe("imap");
+    expect(JSON.stringify(storedImapInbox?.encrypted_credentials)).not.toContain(imapPassword);
+    expect(storedImapInbox?.encrypted_credentials).toHaveProperty("password");
+    const inboxSettingsResponse = await page.context().request.get(
+      new URL("/api/email/inbox", authenticatedOrigin).toString(),
+    );
+    expect(JSON.stringify(await inboxSettingsResponse.json())).not.toContain(imapPassword);
+    await page.getByLabel("Inbound provider").selectOption("webhook");
+    await page.getByLabel("Accept incoming email").check();
+    await page.getByRole("button", { name: "Save email settings" }).click();
+    await expect(page.getByRole("status")).toContainText("Inbound email settings saved");
+    const [webhookInbox] = await admin`select provider, encrypted_credentials from email_inboxes
+      where tenant_id = ${user.default_tenant_id}`;
+    expect(webhookInbox).toMatchObject({ provider: "webhook", encrypted_credentials: {} });
 
     const sendSignedEmail = async (messageId: string, sender: string, extraHeaders = "", attachmentText = true) => {
       const boundary = `synthetic-${messageId.replace(/[^a-z0-9]/gi, "")}`;

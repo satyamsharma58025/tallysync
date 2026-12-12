@@ -46,6 +46,8 @@ Multipart uploads accept an `Idempotency-Key` header to safely replay a request.
 
 `POST /api/email/inbound` is a provider webhook, not an API-key endpoint. Configure its secret and domain, create the workspace intake address in Settings, and allowlist exact sender addresses. Sign the raw RFC822 request using HMAC-SHA256 over `<unix-timestamp>.<raw-body>` and send `x-tallysync-timestamp` plus `x-tallysync-signature: sha256=<hex>`. The timestamp window is five minutes. Messages are bounded at 64 MB; attachments are bounded at 25 MB each, 50 MB total, and 10 files. Raw messages are retained in private tenant-prefixed object storage for 30 days, then deleted by the worker.
 
+Owners and admins can instead select IMAP polling in Settings and provide a public IMAP hostname, username, password and mailbox. IMAP uses TLS on port 993 and polls unseen messages every two minutes. Credentials are encrypted at rest and are never returned by the settings API. The IMAP worker submits raw messages to the same signed processing path, so sender allow-lists, MIME/size checks, deduplication, loop protection and retention apply identically.
+
 ### Folder watches
 
 Folder-watch management requires a signed-in workspace owner/admin session; it is not exposed to API keys. `POST /api/folder-watches/connect` starts Google Drive or OneDrive OAuth for a selected folder and optional template assignment. The OAuth callback stores the refresh token encrypted. `GET /api/folder-watches` lists watches, `GET /api/folder-watches/{id}` returns status, `PATCH /api/folder-watches/{id}` pauses or resumes polling, and `DELETE /api/folder-watches/{id}` disconnects and clears stored credentials. Active watches poll every two minutes; accepted files are hash-deduplicated, stored, and queued for processing. OAuth failures require reconnecting; other failures are recorded in audit events, not user-facing notifications.
@@ -54,4 +56,4 @@ Folder-watch management requires a signed-in workspace owner/admin session; it i
 
 Errors use a JSON `error` message. `401` means missing, invalid, expired or revoked credentials; `403` means insufficient scope; `429` means the per-key request limit was exceeded; `503` indicates a required service is unavailable. The try-it console sends a key only to the same-origin API and does not save it, but use it only in a trusted browser session.
 
-IMAP polling and API-key per-scope rate settings are not yet available.
+API-key per-scope rate settings are not yet available.

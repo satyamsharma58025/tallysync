@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { env } from "../env";
 import { withTenant } from "../db";
-import { auditEvents, connections, tenantDataKeys } from "../db/schema";
+import { auditEvents, connections, emailInboxes, tenantDataKeys } from "../db/schema";
 import {
   AesMasterKeyProvider,
   decryptSecrets,
@@ -87,6 +87,17 @@ export async function rotateTenantDataKey(tenantId: string) {
         .set({ encryptedSecrets: encryptSecrets(plaintext, nextDataKey, tenantId, connection.id) })
         .where(eq(connections.id, connection.id));
     }
+    const tenantEmailInboxes = await tx.select({
+      id: emailInboxes.id,
+      encryptedCredentials: emailInboxes.encryptedCredentials,
+    }).from(emailInboxes).where(eq(emailInboxes.tenantId, tenantId));
+    for (const inbox of tenantEmailInboxes) {
+      if (Object.keys(inbox.encryptedCredentials).length === 0) continue;
+      const plaintext = decryptSecrets(inbox.encryptedCredentials, oldDataKey, tenantId, inbox.id);
+      await tx.update(emailInboxes)
+        .set({ encryptedCredentials: encryptSecrets(plaintext, nextDataKey, tenantId, inbox.id) })
+        .where(eq(emailInboxes.id, inbox.id));
+    }
 
     await tx.update(tenantDataKeys).set({
       wrappedKey: provider.wrapKey(nextDataKey),
@@ -98,8 +109,16 @@ export async function rotateTenantDataKey(tenantId: string) {
       action: "connector.secrets.rotated",
       entityType: "tenant",
       entityId: tenantId,
-      payload: { version: current.version + 1, connectionCount: tenantConnections.length },
+      payload: {
+        version: current.version + 1,
+        connectionCount: tenantConnections.length,
+        emailInboxCount: tenantEmailInboxes.length,
+      },
     });
-    return { version: current.version + 1, connectionCount: tenantConnections.length };
+    return {
+      version: current.version + 1,
+      connectionCount: tenantConnections.length,
+      emailInboxCount: tenantEmailInboxes.length,
+    };
   });
 }

@@ -237,6 +237,7 @@ export default async function WorkspaceSection({
         id: emailInboxes.id,
         address: emailInboxes.address,
         allowedSenders: emailInboxes.allowedSenders,
+        provider: emailInboxes.provider,
         enabled: emailInboxes.enabled,
         replyWithStatus: emailInboxes.replyWithStatus,
       }).from(emailInboxes).where(eq(emailInboxes.tenantId, actor.tenantId)).limit(1),
@@ -257,7 +258,9 @@ export default async function WorkspaceSection({
           }))}
         />
         <InboundEmailManager
-          initialInbox={emailInbox ?? null}
+          initialInbox={emailInbox
+            ? { ...emailInbox, imapConfigured: emailInbox.provider === "imap" }
+            : null}
           configured={Boolean(env.INBOUND_EMAIL_DOMAIN && env.INBOUND_EMAIL_WEBHOOK_SECRET)}
         />
       </main>

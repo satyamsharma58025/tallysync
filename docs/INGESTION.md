@@ -33,11 +33,11 @@ Workspace users can upload ZIP archives from Documents. Archives are bounded by 
 
 ## Inbound email
 
-Owners and admins can create one workspace intake address in Settings after configuring `INBOUND_EMAIL_DOMAIN` and `INBOUND_EMAIL_WEBHOOK_SECRET`. Route the address through a provider that POSTs the raw RFC822 message to `/api/email/inbound`, with `x-tallysync-timestamp` (Unix seconds) and `x-tallysync-signature` (`sha256=<hex HMAC-SHA256>` over `<timestamp>.<raw body>`). Signatures expire after five minutes. The endpoint accepts messages up to 64 MB.
+Owners and admins can create one workspace intake address in Settings after configuring `INBOUND_EMAIL_DOMAIN` and `INBOUND_EMAIL_WEBHOOK_SECRET`. Select either a signed webhook provider or optional IMAP polling. Webhook providers POST the raw RFC822 message to `/api/email/inbound`, with `x-tallysync-timestamp` (Unix seconds) and `x-tallysync-signature` (`sha256=<hex HMAC-SHA256>` over `<timestamp>.<raw body>`). Signatures expire after five minutes. The endpoint accepts messages up to 64 MB.
 
 Configure exact sender addresses in the workspace allow-list before enabling ingestion. Messages from unlisted senders, automated messages, and detected reply loops are rejected. Up to 10 supported attachments are accepted, with a 25 MB per-file and 50 MB total attachment limit. File signatures, extension, size, SHA-256, duplicate status and configured antivirus are checked before tenant-prefixed storage. Nested archives and ZIP attachments are not accepted. The original signed message is stored in private object storage for 30 days; a daily worker removes expired raw objects and audit rows. Optional status replies require SMTP and carry loop-prevention headers.
 
-The receiving endpoint expects the mail provider to deliver and sign RFC822 messages; provider-specific webhook normalization is not currently included. An IMAP polling provider is not implemented.
+IMAP uses TLS on port 993 and polls unseen messages every two minutes, processing at most 20 per inbox per poll. Credentials are encrypted with the tenant data key and re-encrypted during key rotation; they are never returned by Settings APIs or logged. The server requires the configured hostname to resolve exclusively to public IP addresses, connects to a resolved address with the hostname retained for TLS certificate verification, and rejects private, loopback, link-local, and reserved addresses. The poller uses the same bounded MIME parser, sender allow-list, loop protection, attachment checks, antivirus, deduplication, raw-message retention, and audit path as signed webhooks. Messages are marked seen after success or deterministic rejection; transient server errors remain unseen for retry. Configure the IMAP username/password with least-privilege mailbox access and TLS-capable app credentials.
 
 ## Google Drive and OneDrive
 
@@ -47,4 +47,4 @@ Active folder watches are polled every two minutes. New files are downloaded ove
 
 ## Not yet available
 
-Workflow-level template pins and IMAP polling are not implemented. Folder-watch controls are API-only; a dedicated management UI and user-facing failure notifications remain outstanding.
+Workflow-level template pins are not implemented. Folder-watch controls are API-only; a dedicated management UI and user-facing failure notifications remain outstanding.

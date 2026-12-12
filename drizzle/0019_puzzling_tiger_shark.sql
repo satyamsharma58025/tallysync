@@ -1,0 +1,1 @@
+ALTER TABLE "email_inboxes" ADD CONSTRAINT "email_inboxes_provider_check" CHECK ("email_inboxes"."provider" in ('webhook', 'imap'));
