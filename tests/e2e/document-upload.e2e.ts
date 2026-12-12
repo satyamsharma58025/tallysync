@@ -161,9 +161,22 @@ test("signs in, uploads a document and detects a duplicate", async ({ page, requ
   await page.getByRole("button", { name: "Propose boundaries" }).click();
   await expect(page.getByText("Child 1: pages 1–3")).toBeVisible();
   await expect(page.getByText("Child 2: pages 4–4")).toBeVisible();
-  await page.getByLabel("Boundary after page 3").press("ArrowLeft");
-  await expect(page.getByText("Child 1: pages 1–2")).toBeVisible();
+  const boundary = page.getByLabel("Boundary after page 3");
+  await boundary.scrollIntoViewIfNeeded();
+  const boundaryBox = await boundary.boundingBox();
+  if (!boundaryBox) throw new Error("Split boundary slider is not visible.");
+  await page.mouse.move(boundaryBox.x + boundaryBox.width - boundaryBox.height / 2, boundaryBox.y + boundaryBox.height / 2, { steps: 5 });
+  await page.mouse.down();
+  await page.mouse.move(boundaryBox.x + boundaryBox.width * 0.5, boundaryBox.y + boundaryBox.height / 2, { steps: 10 });
+  await page.mouse.up();
+  await expect(page.locator(".pdf-proposed-range strong").first()).toHaveText("Child 1: pages 1–2");
   await expect(page.getByText("Child 2: pages 3–4")).toBeVisible();
+  const movedBoundary = page.getByLabel("Boundary after page 2");
+  await expect(movedBoundary).toHaveValue("2");
+  await movedBoundary.press("ArrowRight");
+  await expect(page.locator(".pdf-proposed-range strong").first()).toHaveText("Child 1: pages 1–3");
+  await page.getByLabel("Boundary after page 3").press("ArrowLeft");
+  await expect(page.locator(".pdf-proposed-range strong").first()).toHaveText("Child 1: pages 1–2");
   await page.getByRole("button", { name: "Approve all & split" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByRole("link", {
