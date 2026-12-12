@@ -69,6 +69,7 @@ jobs:
       - run: npm run db:seed
       - run: npm run templates:check
       - run: npm run lint
+      - run: npx next typegen
       - run: npm run typecheck
       - run: npx playwright install --with-deps chromium
       - name: Wait for MinIO service
