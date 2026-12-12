@@ -43,7 +43,7 @@ The receiving endpoint expects the mail provider to deliver and sign RFC822 mess
 
 Owners and admins can begin OAuth setup with `POST /api/folder-watches/connect`, passing `provider` (`google_drive` or `onedrive`), the selected `folderId` and `folderName`, and optionally a template key/version. The response contains an authorization URL; the browser must complete it in the signed-in session and return to `/api/folder-watches/callback`. Google requests the `drive.file` scope; OneDrive requests delegated `Files.Read` plus `offline_access`. OAuth refresh tokens are encrypted with the tenant data key. Set the Google or Microsoft OAuth client credentials and register `${AUTH_URL}/api/folder-watches/callback` as a redirect URI.
 
-This is an incomplete foundation: folder records are tenant-isolated and OAuth authorization is stored, but provider change polling, file download/ingestion, pause/disconnect controls, and failure notifications are not implemented yet.
+This is an incomplete foundation: folder records are tenant-isolated, OAuth authorization is stored, and provider cursor polling adapters are tested. Scheduled polling is not wired yet; file download/ingestion, pause/disconnect controls, and failure notifications are not implemented.
 
 ## Not yet available
 
