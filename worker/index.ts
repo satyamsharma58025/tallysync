@@ -24,7 +24,13 @@ import { createDeliveryWorker } from "./delivery-worker";
 import { createConnectionHealthWorker } from "./connection-health-worker";
 import { createEmailRetentionWorker } from "./email-retention-worker";
 import { closeEmailRetentionQueue } from "../src/queue/email-retention";
+import {
+  closeFolderWatchQueue,
+  FOLDER_WATCH_QUEUE_NAME,
+  type FolderWatchPollJobData,
+} from "../src/queue/folder-watch";
 import { processApiUpload, finalizeApiExtraction } from "./process-api-upload";
+import { pollTenantFolderWatches } from "./poll-folder-watches";
 import {
   queueApiProcessingCallback,
   sendApiProcessingCallback,
@@ -62,6 +68,14 @@ const apiProcessingCallbackWorker = new Worker<ApiProcessingCallbackJobData>(
 const deliveryWorker = createDeliveryWorker();
 const connectionHealthWorker = createConnectionHealthWorker();
 const emailRetentionWorker = createEmailRetentionWorker();
+const folderWatchWorker = new Worker<FolderWatchPollJobData>(
+  FOLDER_WATCH_QUEUE_NAME,
+  async (job) => pollTenantFolderWatches(job.data),
+  {
+    connection: getRedisConnection(),
+    concurrency: 1,
+  },
+);
 
 async function moveToDeadLetter(job: Job<ExtractionJobData>, failureReason: string) {
   const deadLetterData: DeadLetterJobData = {
@@ -75,6 +89,7 @@ async function moveToDeadLetter(job: Job<ExtractionJobData>, failureReason: stri
 }
 
 worker.on("ready", () => console.info("Extraction worker is ready."));
+folderWatchWorker.on("ready", () => console.info("Folder-watch polling worker is ready."));
 apiProcessingWorker.on("ready", () => console.info("Public API processing worker is ready."));
 apiProcessingCallbackWorker.on("ready", () => console.info("Public API callback worker is ready."));
 worker.on("completed", (job) => console.info(`Extraction job ${job.id} completed.`));
@@ -96,6 +111,10 @@ worker.on("failed", (job, error) => {
   });
 });
 worker.on("error", (error) => console.error("Extraction worker error.", error));
+folderWatchWorker.on("failed", (job, error) => {
+  console.error(`Folder-watch polling job ${job?.id ?? "unknown"} failed.`, error);
+});
+folderWatchWorker.on("error", (error) => console.error("Folder-watch polling worker error.", error));
 apiProcessingWorker.on("failed", (job, error) => {
   if (!job) return;
   console.error(`Public API processing job ${job.id} failed on attempt ${job.attemptsMade}.`, error);
@@ -124,9 +143,11 @@ async function shutdown(signal: string) {
   await deliveryWorker.close();
   await connectionHealthWorker.close();
   await emailRetentionWorker.close();
+  await folderWatchWorker.close();
   await getDeadLetterQueue().close();
   await closeConnectionHealthQueue();
   await closeEmailRetentionQueue();
+  await closeFolderWatchQueue();
   await closeApiProcessingQueue();
   await closeApiProcessingCallbackQueue();
   await closeDeliveryQueues();

@@ -1,6 +1,9 @@
 import { z } from "zod";
+import { isIP } from "node:net";
 import { ConnectorError } from "@/connectors/errors";
+import { isPublicAddress } from "@/connectors/webhook/safe-http";
 import { safeHttpClient } from "@/connectors/webhook/safe-http";
+import { MAX_UPLOAD_BYTES } from "@/storage/upload-constraints";
 
 interface HttpClient {
   request: typeof safeHttpClient.request;
@@ -18,6 +21,8 @@ export interface FolderWatchChanges {
   cursor: string;
   files: FolderWatchFile[];
 }
+
+type BinaryFetcher = typeof fetch;
 
 const driveFileSchema = z.object({
   id: z.string().min(1),
@@ -161,4 +166,83 @@ export async function pollOneDriveFolder(
     }];
   });
   return { cursor, files };
+}
+
+function assertDownloadHost(provider: "google_drive" | "onedrive", url: URL) {
+  const host = url.hostname.toLowerCase();
+  const providerHost = provider === "google_drive"
+    ? ["googleapis.com", "googleusercontent.com", "google.com"]
+    : ["sharepoint.com", "sharepointonline.com", "1drv.com"];
+  if (
+    url.protocol !== "https:"
+    || url.username
+    || url.password
+    || url.hash
+    || (isIP(host) && !isPublicAddress(host))
+    || !providerHost.some((suffix) => host === suffix || host.endsWith(`.${suffix}`))
+  ) {
+    throw new ConnectorError("SSRF_BLOCKED", "The provider download URL is not allowed.", false);
+  }
+}
+
+async function readLimitedResponse(response: Response) {
+  const declaredLength = Number(response.headers.get("content-length"));
+  if (Number.isFinite(declaredLength) && declaredLength > MAX_UPLOAD_BYTES) {
+    throw new ConnectorError("RESPONSE_TOO_LARGE", "The provider file exceeds the upload size limit.", false);
+  }
+  if (!response.body) throw new ConnectorError("HTTP_4XX", "The provider returned an empty file.", false);
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > MAX_UPLOAD_BYTES) {
+      await reader.cancel();
+      throw new ConnectorError("RESPONSE_TOO_LARGE", "The provider file exceeds the upload size limit.", false);
+    }
+    chunks.push(value);
+  }
+  if (!total) throw new ConnectorError("HTTP_4XX", "The provider returned an empty file.", false);
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return bytes;
+}
+
+export async function downloadFolderWatchFile(
+  provider: "google_drive" | "onedrive",
+  input: { accessToken: string; fileId: string; downloadUrl?: string },
+  fetcher: BinaryFetcher = fetch,
+) {
+  let target = provider === "google_drive"
+    ? new URL(`https://www.googleapis.com/drive/v3/files/${encodeURIComponent(input.fileId)}?alt=media`)
+    : input.downloadUrl ? new URL(input.downloadUrl) : undefined;
+  if (!target) throw new ConnectorError("HTTP_4XX", "OneDrive did not provide a file download URL.", false);
+  let sendAuthorization = provider === "google_drive";
+  for (let redirects = 0; redirects <= 3; redirects += 1) {
+    assertDownloadHost(provider, target);
+    const response: Response = await fetcher(target, {
+      method: "GET",
+      headers: sendAuthorization ? { authorization: `Bearer ${input.accessToken}` } : {},
+      redirect: "manual",
+      signal: AbortSignal.timeout(30_000),
+    });
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
+      const location: string | null = response.headers.get("location");
+      if (!location || redirects === 3) {
+        throw new ConnectorError("DESTINATION_REJECTED", "The provider file exceeded the redirect limit.", false);
+      }
+      target = new URL(location, target);
+      sendAuthorization = false;
+      continue;
+    }
+    if (response.status < 200 || response.status >= 300) throwForProviderStatus(response.status);
+    return readLimitedResponse(response);
+  }
+  throw new ConnectorError("DESTINATION_REJECTED", "The provider file exceeded the redirect limit.", false);
 }

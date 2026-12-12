@@ -43,8 +43,8 @@ The receiving endpoint expects the mail provider to deliver and sign RFC822 mess
 
 Owners and admins can begin OAuth setup with `POST /api/folder-watches/connect`, passing `provider` (`google_drive` or `onedrive`), the selected `folderId` and `folderName`, and optionally a template key/version. The response contains an authorization URL; the browser must complete it in the signed-in session and return to `/api/folder-watches/callback`. Google requests the `drive.file` scope; OneDrive requests delegated `Files.Read` plus `offline_access`. OAuth refresh tokens are encrypted with the tenant data key. Set the Google or Microsoft OAuth client credentials and register `${AUTH_URL}/api/folder-watches/callback` as a redirect URI.
 
-This is an incomplete foundation: folder records are tenant-isolated, OAuth authorization is stored, and provider cursor polling adapters are tested. Scheduled polling is not wired yet; file download/ingestion, pause/disconnect controls, and failure notifications are not implemented.
+Active folder watches are polled every two minutes. New files are downloaded over HTTPS from provider hosts, limited to 25 MB, MIME-sniffed, antivirus-scanned when configured, deduplicated by SHA-256, stored under the tenant prefix, and queued with the folder's template assignment. Provider cursors are encrypted with the OAuth refresh token and advance only after each changed file is ingested or a permanent rejection is recorded in the audit log. `GET /api/folder-watches` lists watches; `GET /api/folder-watches/{id}` reports status; `PATCH` pauses/resumes and `DELETE` disconnects and clears stored credentials. Revoked authorization moves a watch to `reauthorization_required`; polling failures are recorded in audit events. User-facing failure notifications are not implemented.
 
 ## Not yet available
 
-Workflow-level template pins, IMAP polling, and fully operational Drive/OneDrive folder watches are not implemented.
+Workflow-level template pins and IMAP polling are not implemented. Folder-watch controls are API-only; a dedicated management UI and user-facing failure notifications remain outstanding.

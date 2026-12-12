@@ -6,6 +6,7 @@ import { encryptConnectionSecrets } from "@/connectors/tenant-key-store";
 import { withTenant } from "@/db";
 import { auditEvents, connections, folderWatches } from "@/db/schema";
 import { exchangeFolderWatchAuthorizationCode, type FolderWatchProvider } from "@/folder-watches/oauth";
+import { scheduleFolderWatchPolling } from "@/queue/folder-watch";
 import { getRedisConnection } from "@/queue/connection";
 
 const pendingStateSchema = z.object({
@@ -105,6 +106,7 @@ export async function GET(request: Request) {
         },
       });
     });
+    await scheduleFolderWatchPolling(actor.tenantId);
     return Response.redirect(new URL("/app?folderWatch=connected", env.AUTH_URL), 303);
   } catch (error) {
     if (error instanceof AuthorizationError) {

@@ -38,6 +38,7 @@ export class ApiProcessingConfigurationError extends Error {
 
 export interface ApiProcessingMetadata {
   template: string;
+  templateVersion?: number;
   deliver: boolean;
   stage: "queued";
   callbackUrl?: string;
@@ -187,6 +188,7 @@ export async function sendApiProcessingCallback(job: ApiProcessingCallbackJobDat
 export async function findApiProcessingTemplate(
   tenantId: string,
   requestedKey: string,
+  requestedVersion?: number,
 ) {
   return withTenant(tenantId, async (tx) => {
     const candidates = await tx.select({
@@ -201,6 +203,7 @@ export async function findApiProcessingTemplate(
       or(isNull(templates.tenantId), eq(templates.tenantId, tenantId)),
       eq(templates.key, requestedKey),
       eq(templates.status, "active"),
+      ...(requestedVersion === undefined ? [] : [eq(templates.version, requestedVersion)]),
     ));
     return candidates.sort((left, right) =>
       Number(right.tenantId === tenantId) - Number(left.tenantId === tenantId)

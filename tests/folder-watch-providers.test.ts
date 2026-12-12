@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { pollGoogleDriveFolder, pollOneDriveFolder } from "../src/folder-watches/providers";
+import {
+  downloadFolderWatchFile,
+  pollGoogleDriveFolder,
+  pollOneDriveFolder,
+} from "../src/folder-watches/providers";
 import type { SafeHttpRequestOptions } from "../src/connectors/webhook/safe-http";
 
 function fakeClient(...bodies: string[]) {
@@ -82,5 +86,42 @@ describe("folder watch provider polling", () => {
       cursor: "https://attacker.example.test/steal",
     }, client)).rejects.toThrow("not trusted");
     expect(requests).toHaveLength(0);
+  });
+
+  it("drops Google bearer credentials before following the provider download redirect", async () => {
+    const calls: Array<{ url: string; authorization: string | undefined }> = [];
+    const fetcher: typeof fetch = async (input, init) => {
+      const url = input instanceof URL ? input.toString() : String(input);
+      const headers = new Headers(init?.headers);
+      calls.push({ url, authorization: headers.get("authorization") ?? undefined });
+      return calls.length === 1
+        ? new Response(null, {
+          status: 302,
+          headers: { location: "https://drive.googleusercontent.com/file-content" },
+        })
+        : new Response("%PDF-1.4", { status: 200 });
+    };
+
+    const bytes = await downloadFolderWatchFile("google_drive", {
+      accessToken: "secret-access-token",
+      fileId: "file-id",
+    }, fetcher);
+
+    expect(Buffer.from(bytes).toString()).toBe("%PDF-1.4");
+    expect(calls.map((call) => call.authorization)).toEqual(["Bearer secret-access-token", undefined]);
+  });
+
+  it("rejects a download URL outside the provider host allowlist before fetching", async () => {
+    let fetched = false;
+    const fetcher: typeof fetch = async () => {
+      fetched = true;
+      return new Response("unexpected");
+    };
+    await expect(downloadFolderWatchFile("onedrive", {
+      accessToken: "secret-access-token",
+      fileId: "file-id",
+      downloadUrl: "https://attacker.example.test/file",
+    }, fetcher)).rejects.toThrow("not allowed");
+    expect(fetched).toBe(false);
   });
 });

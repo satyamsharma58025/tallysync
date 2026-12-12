@@ -53,6 +53,12 @@ export async function processApiUpload(job: ApiProcessingJobData) {
   if (typeof processing.template !== "string" || typeof processing.deliver !== "boolean") {
     throw new Error("Public API processing settings are invalid.");
   }
+  if (
+    processing.templateVersion !== undefined
+    && (!Number.isInteger(processing.templateVersion) || Number(processing.templateVersion) < 1)
+  ) {
+    throw new Error("Public API processing template version is invalid.");
+  }
   await updateApiProcessingStage(
     job.tenantId,
     document.id,
@@ -60,7 +66,11 @@ export async function processApiUpload(job: ApiProcessingJobData) {
   );
 
   if (processing.template !== "auto") {
-    const template = await findApiProcessingTemplate(job.tenantId, processing.template);
+    const template = await findApiProcessingTemplate(
+      job.tenantId,
+      processing.template,
+      typeof processing.templateVersion === "number" ? processing.templateVersion : undefined,
+    );
     if (!template) {
       await withTenant(job.tenantId, (tx) =>
         tx.update(documents)
