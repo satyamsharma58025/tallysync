@@ -33,6 +33,17 @@ interface WorkspaceTemplate {
   } | null;
 }
 
+interface UpgradeReview {
+  templateId: string;
+  previewId?: string;
+  allowed: boolean;
+  before: { f1: number };
+  after: { f1: number };
+  breaking: boolean;
+  changes: Array<{ details: string; breaking: boolean }>;
+  affectedMappings: Array<{ connection: string; affectedPaths: string[] }>;
+}
+
 interface TemplateGalleryProps {
   systemTemplates: SystemTemplate[];
   workspaceTemplates: WorkspaceTemplate[];
@@ -62,6 +73,7 @@ export function TemplateGallery({
   const [query, setQuery] = useState("");
   const [group, setGroup] = useState<(typeof groups)[number]>("all");
   const [pending, setPending] = useState<string>();
+  const [upgradeReview, setUpgradeReview] = useState<UpgradeReview>();
   const [importing, setImporting] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -121,18 +133,32 @@ export function TemplateGallery({
     }
   }
 
-  async function upgradeTemplate(template: WorkspaceTemplate) {
+  async function upgradeTemplate(
+    template: WorkspaceTemplate,
+    action: "preview" | "apply",
+    previewId?: string,
+  ) {
     setPending(template.id);
     setError("");
-    setMessage("");
+    if (action === "preview") {
+      setMessage("");
+      setUpgradeReview(undefined);
+    }
     try {
       const response = await fetch(`/api/templates/${encodeURIComponent(template.id)}/upgrade`, {
         method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ action, ...(previewId ? { previewId } : {}) }),
       });
       const result = await response.json() as {
+        previewId?: string;
+        allowed?: boolean;
+        expiresInSeconds?: number;
         template?: { version: number };
         before?: { f1: number };
         after?: { f1: number };
+        breaking?: boolean;
+        changes?: Array<{ details: string; breaking: boolean }>;
         affectedMappings?: Array<{ connection: string; affectedPaths: string[] }>;
         error?: string;
       };
@@ -141,6 +167,29 @@ export function TemplateGallery({
           ? ` Previous F1: ${(result.before.f1 * 100).toFixed(1)}%; new F1: ${(result.after.f1 * 100).toFixed(1)}%.`
           : "";
         throw new Error(`${result.error ?? "Unable to evaluate template upgrade."}${metrics}`);
+      }
+      if (action === "preview") {
+        if (
+          !result.before
+          || !result.after
+          || typeof result.allowed !== "boolean"
+          || typeof result.breaking !== "boolean"
+          || !result.changes
+          || !result.affectedMappings
+        ) {
+          throw new Error("The template upgrade preview response is incomplete.");
+        }
+        setUpgradeReview({
+          templateId: template.id,
+          previewId: result.previewId,
+          allowed: result.allowed,
+          before: result.before,
+          after: result.after,
+          breaking: result.breaking,
+          changes: result.changes,
+          affectedMappings: result.affectedMappings,
+        });
+        return;
       }
       const affected = result.affectedMappings?.map((mapping) =>
         `${mapping.connection}: ${mapping.affectedPaths.join(", ")}`,
@@ -152,6 +201,7 @@ export function TemplateGallery({
           ? ` Affected mappings remain pinned to the prior version: ${affected.join("; ")}.`
           : ""),
       );
+      setUpgradeReview(undefined);
       router.refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Unable to evaluate template upgrade.");
@@ -256,10 +306,68 @@ export function TemplateGallery({
                       type="button"
                       className="filter-reset"
                       disabled={pending === template.id}
-                      onClick={() => void upgradeTemplate(template)}
+                      onClick={() => void upgradeTemplate(template, "preview")}
                     >
-                      {pending === template.id ? "Evaluating…" : "Evaluate & upgrade"}
+                      {pending === template.id ? "Evaluating…" : "Review upgrade"}
                     </button>
+                    {upgradeReview?.templateId === template.id && (
+                      <section className="template-upgrade-review" aria-label={`Upgrade review for ${template.key}`}>
+                        <h4>Review template upgrade</h4>
+                        <p>
+                          Synthetic F1: {(upgradeReview.before.f1 * 100).toFixed(1)}% →{" "}
+                          {(upgradeReview.after.f1 * 100).toFixed(1)}%.
+                        </p>
+                        <p>
+                          {upgradeReview.breaking
+                            ? "Breaking changes detected."
+                            : "No breaking changes detected."}
+                        </p>
+                        {!upgradeReview.allowed && (
+                          <p role="alert">Upgrade blocked because F1 drops by more than two points.</p>
+                        )}
+                        {upgradeReview.changes.length > 0 && (
+                          <ul>
+                            {upgradeReview.changes.map((change, index) => (
+                              <li key={`${index}:${change.details}`}>
+                                {change.details}{change.breaking ? " (breaking)" : ""}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                        {upgradeReview.affectedMappings.length > 0 && (
+                          <>
+                            <p>These mappings stay pinned to the old version:</p>
+                            <ul>
+                              {upgradeReview.affectedMappings.map((mapping) => (
+                                <li key={`${mapping.connection}:${mapping.affectedPaths.join(",")}`}>
+                                  {mapping.connection}: {mapping.affectedPaths.join(", ")}
+                                </li>
+                              ))}
+                            </ul>
+                          </>
+                        )}
+                        <button
+                          type="button"
+                          className="filter-reset"
+                          disabled={!upgradeReview.allowed || !upgradeReview.previewId || pending === template.id}
+                          onClick={() => void upgradeTemplate(
+                            template,
+                            "apply",
+                            upgradeReview.previewId,
+                          )}
+                        >
+                          {pending === template.id ? "Applying…" : "Confirm upgrade"}
+                        </button>
+                        <button
+                          type="button"
+                          className="filter-reset"
+                          disabled={pending === template.id}
+                          onClick={() => setUpgradeReview(undefined)}
+                        >
+                          Cancel
+                        </button>
+                      </section>
+                    )}
                   </div>
                 )}
                 <details>

@@ -20,7 +20,7 @@ test("API key uploads, idempotency, presigned completion and result retrieval wo
 
     const [user] = await admin`select id, default_tenant_id from users where email = ${email}`;
     if (!user?.default_tenant_id) throw new Error("Signed-in user has no workspace.");
-    const [template] = await admin`select id, version from templates
+    const [template] = await admin`select id, version, json_schema, rules from templates
       where tenant_id is null and key = 'invoice' and status = 'active'
       order by version desc limit 1`;
     if (!template?.id) throw new Error("System invoice template is unavailable.");
@@ -141,6 +141,42 @@ test("API key uploads, idempotency, presigned completion and result retrieval wo
     });
     expect(JSON.stringify(keyList)).not.toContain(token);
     expect(keyList.keys.some((key) => key.name === "Independent API e2e" && key.lastUsedAt)).toBe(true);
+
+    const upgradeTemplateId = randomUUID();
+    await admin`insert into templates
+      (id, tenant_id, key, version, source_template_version, json_schema, rules, status)
+      values (${upgradeTemplateId}, ${user.default_tenant_id}, 'invoice', 1, 0,
+        ${JSON.stringify(template.json_schema)}::jsonb, ${JSON.stringify(template.rules)}::jsonb, 'active')`;
+    const upgradeActions: string[] = [];
+    await page.route(
+      new URL(`/api/templates/${upgradeTemplateId}/upgrade`, origin).toString(),
+      async (route) => {
+        const requestBody = route.request().postDataJSON() as { action: string };
+        upgradeActions.push(requestBody.action);
+        const report = {
+          before: { f1: 0.91 },
+          after: { f1: 0.90 },
+          breaking: true,
+          changes: [{ details: "invoice.total changed type.", breaking: true }],
+          affectedMappings: [{ connection: "Test destination", affectedPaths: ["total"] }],
+        };
+        await route.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify(requestBody.action === "preview"
+            ? { ...report, allowed: true, previewId: randomUUID() }
+            : { ...report, template: { version: 2 } }),
+        });
+      },
+    );
+    await page.goto(new URL("/app/templates", origin).toString());
+    await page.getByRole("button", { name: "Review upgrade" }).click();
+    const upgradeReview = page.getByRole("region", { name: "Upgrade review for invoice" });
+    await expect(upgradeReview).toContainText("Synthetic F1: 91.0% → 90.0%.");
+    await expect(upgradeReview).toContainText("Test destination: total");
+    await upgradeReview.getByRole("button", { name: "Confirm upgrade" }).click();
+    await expect(page.getByRole("status")).toContainText("Upgraded to workspace v2");
+    expect(upgradeActions).toEqual(["preview", "apply"]);
   } finally {
     await admin.end();
   }
