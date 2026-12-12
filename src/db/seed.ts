@@ -2,6 +2,7 @@ import "dotenv/config";
 import { randomUUID } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
+import { and, eq, isNotNull, isNull } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
 import { getDatabase } from "./index";
@@ -41,6 +42,15 @@ async function seed() {
         rules: parsed.validationRules,
         status: "active",
       }).onConflictDoNothing();
+      await adminDb.update(templates)
+        .set({ sourceTemplateVersion: parsed.version })
+        .where(and(
+          isNotNull(templates.tenantId),
+          eq(templates.key, parsed.key),
+          isNull(templates.sourceTemplateVersion),
+          eq(templates.jsonSchema, parsed.schema),
+          eq(templates.rules, parsed.validationRules),
+        ));
     }
   } finally {
     await adminClient.end();

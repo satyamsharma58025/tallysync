@@ -10,7 +10,11 @@ import { connectorRegistry } from "@/connectors";
 import { connectorConfigJsonSchema } from "@/connectors/types";
 import { withTenant } from "@/db";
 import { auditEvents, connections } from "@/db/schema";
+import { apiKeys, emailInboxes } from "@/db/schema";
 import { IntegrationSetup } from "../integrations/integration-setup";
+import { ApiKeyManager } from "../settings/api-keys";
+import { InboundEmailManager } from "../settings/inbound-email";
+import { env } from "@/env";
 
 export const instant = false;
 
@@ -200,6 +204,62 @@ export default async function WorkspaceSection({
             <p>{page.description}</p>
           </section>
         )}
+      </main>
+    );
+  }
+
+  if (section === "settings") {
+    let actor;
+    try {
+      actor = await requireRole("owner", "admin");
+    } catch (error) {
+      if (error instanceof AuthorizationError) {
+        if (error.status === 401) redirect("/sign-in");
+        notFound();
+      }
+      throw error;
+    }
+    const apiKeyRecords = await withTenant(actor.tenantId, (tx) =>
+      tx.select({
+        id: apiKeys.id,
+        name: apiKeys.name,
+        prefix: apiKeys.prefix,
+        scopes: apiKeys.scopes,
+        createdAt: apiKeys.createdAt,
+        expiresAt: apiKeys.expiresAt,
+        lastUsedAt: apiKeys.lastUsedAt,
+        lastUsedIp: apiKeys.lastUsedIp,
+        revokedAt: apiKeys.revokedAt,
+      }).from(apiKeys).where(eq(apiKeys.tenantId, actor.tenantId)).orderBy(desc(apiKeys.createdAt)),
+    );
+    const [emailInbox] = await withTenant(actor.tenantId, (tx) =>
+      tx.select({
+        id: emailInboxes.id,
+        address: emailInboxes.address,
+        allowedSenders: emailInboxes.allowedSenders,
+        enabled: emailInboxes.enabled,
+        replyWithStatus: emailInboxes.replyWithStatus,
+      }).from(emailInboxes).where(eq(emailInboxes.tenantId, actor.tenantId)).limit(1),
+    );
+    return (
+      <main className="app-content">
+        <div className="app-heading">
+          <div><p>PRIMARY WORKSPACE</p><h1>{page.title}</h1></div>
+        </div>
+        <ApiKeyManager
+          key={actor.tenantId}
+          initialKeys={apiKeyRecords.map((record) => ({
+            ...record,
+            createdAt: record.createdAt.toISOString(),
+            expiresAt: record.expiresAt?.toISOString() ?? null,
+            lastUsedAt: record.lastUsedAt?.toISOString() ?? null,
+            revokedAt: record.revokedAt?.toISOString() ?? null,
+          }))}
+        />
+        <InboundEmailManager
+          initialInbox={emailInbox ?? null}
+          configured={Boolean(env.INBOUND_EMAIL_DOMAIN && env.INBOUND_EMAIL_WEBHOOK_SECRET)}
+        />
       </main>
     );
   }

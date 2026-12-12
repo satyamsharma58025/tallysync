@@ -59,6 +59,18 @@ type UploadCompletion = {
   document?: DocumentRow;
 };
 
+type BulkUploadResult = {
+  archive?: string;
+  files?: Array<{
+    name: string;
+    status: "uploaded" | "duplicate" | "failed";
+    documentId?: string;
+    error?: string;
+  }>;
+  totals?: { uploaded: number; duplicates: number; failed: number };
+  error?: string;
+};
+
 type ClassificationResponse = {
   status?: "classified" | "needs_template";
   selected?: { templateId: string; templateKey: string; version: number };
@@ -106,6 +118,11 @@ export function DocumentsPanel({ title }: { title: string }) {
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
+  const [bulkUploading, setBulkUploading] = useState(false);
+  const [bulkProgress, setBulkProgress] = useState(0);
+  const [bulkArchive, setBulkArchive] = useState<File | null>(null);
+  const [bulkResults, setBulkResults] = useState<BulkUploadResult | null>(null);
+  const [bulkError, setBulkError] = useState("");
   const [autoDetect, setAutoDetect] = useState(false);
   const [selectedTemplates, setSelectedTemplates] = useState<Record<string, string>>({});
   const [startingExtraction, setStartingExtraction] = useState<string | null>(null);
@@ -123,6 +140,7 @@ export function DocumentsPanel({ title }: { title: string }) {
   const [toFilter, setToFilter] = useState("");
   const [reloadToken, setReloadToken] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const bulkInputRef = useRef<HTMLInputElement>(null);
 
   const queryString = useMemo(() => {
     const query = new URLSearchParams({ page: String(page), pageSize: "25" });
@@ -307,6 +325,52 @@ export function DocumentsPanel({ title }: { title: string }) {
     } finally {
       setUploading(false);
     }
+  }
+
+  function uploadBulkArchive(file: File, only?: string) {
+    setBulkUploading(true);
+    setBulkProgress(0);
+    setBulkError("");
+    setBulkResults(null);
+    setBulkArchive(file);
+    return new Promise<void>((resolve) => {
+      const request = new XMLHttpRequest();
+      const query = only ? `?only=${encodeURIComponent(only)}` : "";
+      request.open("POST", `/api/documents/bulk${query}`);
+      request.upload.onprogress = (event) => {
+        if (event.lengthComputable) {
+          setBulkProgress(Math.round((event.loaded / event.total) * 100));
+        }
+      };
+      request.onload = () => {
+        try {
+          const result = JSON.parse(request.responseText) as BulkUploadResult;
+          if (request.status < 200 || request.status >= 300) {
+            throw new Error(result.error ?? "Unable to process ZIP upload.");
+          }
+          setBulkResults(result);
+          setReloadToken((current) => current + 1);
+        } catch (cause) {
+          setBulkError(cause instanceof Error ? cause.message : "Unable to process ZIP upload.");
+        } finally {
+          setBulkUploading(false);
+          resolve();
+        }
+      };
+      request.onerror = () => {
+        setBulkError("Network error while uploading the ZIP archive.");
+        setBulkUploading(false);
+        resolve();
+      };
+      request.onabort = () => {
+        setBulkError("ZIP upload was cancelled.");
+        setBulkUploading(false);
+        resolve();
+      };
+      const form = new FormData();
+      form.append("archive", file);
+      request.send(form);
+    });
   }
 
   async function startExtraction(documentId: string) {
@@ -562,10 +626,27 @@ export function DocumentsPanel({ title }: { title: string }) {
     <main className="app-content">
       <div className="app-heading">
         <div><p>PRIMARY WORKSPACE</p><h1>{title}</h1></div>
-        <button type="button" className="app-primary" disabled={uploading} onClick={() => inputRef.current?.click()}>
-          <Upload size={17} /> Upload document
-        </button>
+        <div className="app-heading-actions">
+          <button type="button" className="filter-reset" disabled={uploading || bulkUploading} onClick={() => bulkInputRef.current?.click()}>
+            <FileUp size={16} /> Upload ZIP
+          </button>
+          <button type="button" className="app-primary" disabled={uploading || bulkUploading} onClick={() => inputRef.current?.click()}>
+            <Upload size={17} /> Upload document
+          </button>
+        </div>
       </div>
+      <input
+        ref={bulkInputRef}
+        className="upload-input"
+        type="file"
+        accept=".zip,application/zip"
+        disabled={uploading || bulkUploading}
+        onChange={(event) => {
+          const file = event.currentTarget.files?.[0];
+          event.currentTarget.value = "";
+          if (file) void uploadBulkArchive(file);
+        }}
+      />
       <input
         ref={inputRef}
         id="document-file-input"
@@ -603,6 +684,41 @@ export function DocumentsPanel({ title }: { title: string }) {
       </label>
 
       {error && <p className="upload-error" role="alert">{error}</p>}
+      {bulkError && <p className="upload-error" role="alert">{bulkError}</p>}
+      {bulkUploading && (
+        <section className="upload-queue" aria-label="ZIP upload progress">
+          <article>
+            <div><strong>{bulkArchive?.name ?? "ZIP archive"}</strong><span>Uploading archive</span></div>
+            <progress max={100} value={bulkProgress} aria-label="ZIP upload progress" />
+          </article>
+        </section>
+      )}
+      {bulkResults?.files && (
+        <section className="bulk-upload-results" aria-label="ZIP upload results">
+          <h2>Archive results</h2>
+          <p>
+            {bulkResults.totals?.uploaded ?? 0} uploaded · {bulkResults.totals?.duplicates ?? 0} duplicates
+            · {bulkResults.totals?.failed ?? 0} failed
+          </p>
+          <ul>
+            {bulkResults.files.map((result) => (
+              <li key={result.name}>
+                <span><strong>{result.name}</strong> · {result.status}{result.error ? ` · ${result.error}` : ""}</span>
+                {result.status === "failed" && bulkArchive && (
+                  <button
+                    type="button"
+                    className="filter-reset"
+                    disabled={bulkUploading}
+                    onClick={() => void uploadBulkArchive(bulkArchive, result.name)}
+                  >
+                    Retry
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {uploads.length > 0 && (
         <section className="upload-queue" aria-label="Upload progress">
           {uploads.map(({ id, file, status, progress }) => (

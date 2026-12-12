@@ -35,3 +35,21 @@
 - Network connectors must re-resolve DNS, reject private/loopback/link-local/mapped-IPv4/IPv6 and metadata addresses, cap redirects, response size and timeout.
 - Delivery idempotency keys combine tenant, run, connection and mapping version.
 - Lookup, mapping, connection and delivery records are tenant-scoped and protected by FORCE RLS.
+
+## Public API and ingestion controls
+
+- Public API credentials are high-entropy bearer tokens. Only SHA-256 hashes and display prefixes are stored; creation/rotation returns the cleartext exactly once.
+- Key lookup sets a transaction-local hash context and can select only the matching key. Normal reads and writes are tenant-scoped and protected by FORCE RLS. API scopes are checked server-side, with a Redis rate limit.
+- Never include API keys in query parameters or logs. The documentation console does not persist keys, clears its input after sending, and is same-origin.
+- API uploads enforce a byte-derived MIME allow-list, a 25 MB limit, SHA-256 duplicate detection and configured antivirus scanning.
+- ZIP ingestion rejects traversal paths, symlinks/special files, nested archives, excessive entries, expansion size and compression ratio. Each extracted entry has its MIME signature checked and is scanned independently.
+- Inbound email verifies a timestamped HMAC over the raw RFC822 body, bounds raw size and attachment count/size, requires exact sender allow-list matches, rejects automated/looped messages, sniffs MIME signatures, scans attachments, hashes for deduplication, and stores raw messages in a tenant-prefixed object key with a 30-day expiry worker. Replay of a valid message ID is deduplicated by a tenant-scoped unique constraint.
+- Email credentials are webhook secrets held in environment/secret storage, not in tenant records. Mail secrets must not be logged. The current endpoint assumes a provider capable of signing raw RFC822 requests; IMAP polling is not implemented.
+- Drive and OneDrive folder watches are not implemented. When added, OAuth must use least-privilege read-only file scopes, tenant-bound encrypted refresh tokens, explicit folder selection, revocation/disconnect, and scope review; do not reuse broad sign-in tokens.
+- API rate limits use Redis counters keyed by API-key ID and fixed minute window; request IP headers do not define the limit and cannot bypass it. Redis unavailability fails closed. Creating a replacement key creates a new limit bucket, so key creation is capped to 20 active keys per workspace and must be audited.
+- API-key display prefixes are non-secret. Full key strings must never be logged or included in responses after create/rotate. Keep API keys out of browser storage and URLs; the same-origin docs console clears its input after sending.
+- ZIP extraction bounds compressed and expanded bytes, expansion ratio, entry count and nesting, rejects encrypted/symlink/special entries and traversal paths, and validates each supported file independently. Never recursively unpack user-controlled nested archives.
+
+## Dependency audit status
+
+The current full audit reports eight moderate transitive findings: `esbuild` through the installed Drizzle Kit loader and `minimatch` through `archiver-node`/`write-excel-file`. `npm audit fix --legacy-peer-deps` applies compatible fixes but leaves these findings; the suggested forced resolutions downgrade Drizzle Kit and `write-excel-file` across breaking versions. Keep these advisories documented and re-evaluate when compatible upstream releases are available. The high-severity audit gate passes.

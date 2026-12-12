@@ -3,7 +3,9 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
 import postgres from "postgres";
+import { strToU8, zipSync } from "fflate";
 import { PDFDocument } from "pdf-lib";
+import { createInboundEmailSignature } from "../../src/ingestion/email-security";
 import { getConnectionHealthQueue, closeConnectionHealthQueue } from "../../src/queue/connection-health";
 import { closeRedisConnection } from "../../src/queue/connection";
 
@@ -602,6 +604,215 @@ test("signs in, uploads a document and detects a duplicate", async ({ page, requ
     await page.goto(new URL("/app/deliveries", authenticatedOrigin).toString());
     await expect(page.getByRole("button", { name: /Smoke email.*dead/ })).toBeVisible();
     await expect(page.getByRole("button", { name: /Smoke email.*delivered/ })).toBeVisible();
+
+    await page.goto(new URL("/app/documents", authenticatedOrigin).toString());
+    await page.getByRole("button", { name: "Upload ZIP" }).click();
+    await page.locator('input[accept=".zip,application/zip"]').setInputFiles({
+      name: "bulk-smoke.zip",
+      mimeType: "application/zip",
+      buffer: Buffer.from(zipSync({
+        "bundle/valid.csv": strToU8("vendor,total\nSynthetic Vendor,12.50"),
+        "bundle/unsupported.exe": strToU8("not an accepted document"),
+      })),
+    });
+    const bulkResults = page.getByRole("region", { name: "ZIP upload results" });
+    await expect(bulkResults).toContainText("1 uploaded · 0 duplicates · 1 failed");
+    await expect(bulkResults).toContainText("bundle/valid.csv · uploaded");
+    await expect(bulkResults).toContainText("bundle/unsupported.exe · failed");
+    await bulkResults.getByRole("button", { name: "Retry" }).click();
+    await expect(bulkResults).toContainText("0 uploaded · 0 duplicates · 1 failed");
+
+    await page.goto(new URL("/app/settings", authenticatedOrigin).toString());
+    await page.getByLabel("Key name").fill("Playwright upload key");
+    await page.getByLabel("Read extraction results").check();
+    await page.getByRole("button", { name: "Create key" }).click();
+    const keyCode = page.locator(".api-key-once code");
+    await expect(keyCode).toBeVisible();
+    const apiToken = await keyCode.textContent();
+    if (!apiToken) throw new Error("API key creation did not display the new token.");
+    expect(apiToken).toMatch(/^ts_live_[A-Za-z0-9_-]{43}$/);
+    const keyListResponse = await page.evaluate(async () => {
+      const response = await fetch("/api/api-keys");
+      return { status: response.status, body: await response.json() as { keys?: Array<Record<string, unknown>> } };
+    });
+    expect(keyListResponse.status).toBe(200);
+    const keyList = keyListResponse.body;
+    const listedKeys = keyList.keys ?? [];
+    expect(JSON.stringify(keyList)).not.toContain(apiToken);
+    expect(JSON.stringify(keyList)).not.toContain("tokenHash");
+
+    const publicUpload = await page.context().request.post("/api/v1/documents", {
+      headers: { authorization: `Bearer ${apiToken}` },
+      multipart: {
+        file: {
+          name: "api-upload.pdf",
+          mimeType: "application/pdf",
+          buffer: Buffer.from("%PDF-1.4\n% synthetic public API upload\n%%EOF"),
+        },
+      },
+    });
+    expect(publicUpload.status()).toBe(201);
+    const uploadResult = await publicUpload.json() as { document: { id: string; status: string } };
+    expect(uploadResult.document.status).toBe("uploaded");
+    const idempotentFile = {
+      name: "idempotent-api-upload.pdf",
+      mimeType: "application/pdf",
+      buffer: Buffer.from("%PDF-1.4\n% synthetic idempotent upload\n%%EOF"),
+    };
+    const idempotentHeaders = {
+      authorization: `Bearer ${apiToken}`,
+      "idempotency-key": `e2e-${randomUUID()}`,
+    };
+    const firstIdempotentUpload = await page.context().request.post("/api/v1/documents", {
+      headers: idempotentHeaders,
+      multipart: { file: idempotentFile },
+    });
+    const repeatedIdempotentUpload = await page.context().request.post("/api/v1/documents", {
+      headers: idempotentHeaders,
+      multipart: { file: idempotentFile },
+    });
+    expect(firstIdempotentUpload.status()).toBe(201);
+    expect(repeatedIdempotentUpload.status()).toBe(201);
+    expect(await repeatedIdempotentUpload.json()).toEqual(await firstIdempotentUpload.json());
+
+    const resultRunId = randomUUID();
+    await admin`insert into extraction_runs
+      (id, tenant_id, document_id, template_id, template_version, provider, model, prompt_version, status)
+      values (${resultRunId}, ${user.default_tenant_id}, ${uploadResult.document.id}, ${templateId}, 1,
+        'mock', 'test-model', 'api-e2e', 'approved')`;
+    await admin`insert into extracted_fields
+      (tenant_id, run_id, path, value, confidence, page, source_text)
+      values (${user.default_tenant_id}, ${resultRunId}, 'invoice_number', '"SYN-API-001"'::jsonb,
+        0.97, 1, 'SYN-API-001')`;
+    const apiStatus = await page.context().request.get(`/api/v1/documents/${uploadResult.document.id}`, {
+      headers: { authorization: `Bearer ${apiToken}` },
+    });
+    expect(apiStatus.status()).toBe(200);
+    const apiResults = await page.context().request.get(
+      `/api/v1/documents/${uploadResult.document.id}/results`,
+      { headers: { authorization: `Bearer ${apiToken}` } },
+    );
+    expect(apiResults.status()).toBe(200);
+    expect(await apiResults.json()).toMatchObject({
+      documentId: uploadResult.document.id,
+      runId: resultRunId,
+      fields: [{ path: "invoice_number", value: "SYN-API-001" }],
+    });
+    const apiCsv = await page.context().request.get(
+      `/api/v1/documents/${uploadResult.document.id}/results?format=csv`,
+      { headers: { authorization: `Bearer ${apiToken}` } },
+    );
+    expect(apiCsv.headers()["content-type"]).toContain("text/csv");
+    expect(await apiCsv.text()).toContain("SYN-API-001");
+    const apiTemplates = await page.context().request.get("/api/v1/templates", {
+      headers: { authorization: `Bearer ${apiToken}` },
+    });
+    expect(apiTemplates.status()).toBe(200);
+    const createdKey = listedKeys.find((item) => item.name === "Playwright upload key");
+    if (typeof createdKey?.id !== "string") throw new Error("Created API key was not listed.");
+    const apiKeyRotationResponse = await page.evaluate(async (id) => {
+      const response = await fetch(`/api/api-keys/${id}/rotate`, { method: "POST" });
+      return { status: response.status, body: await response.json() as { key: { token: string } } };
+    }, createdKey.id);
+    expect(apiKeyRotationResponse.status).toBe(200);
+    const rotation = apiKeyRotationResponse.body;
+    const revokedUse = await page.context().request.get(`/api/v1/documents/${uploadResult.document.id}`, {
+      headers: { authorization: `Bearer ${apiToken}` },
+    });
+    expect(revokedUse.status()).toBe(401);
+    const rotatedUse = await page.context().request.get(`/api/v1/documents/${uploadResult.document.id}`, {
+      headers: { authorization: `Bearer ${rotation.key.token}` },
+    });
+    expect(rotatedUse.status()).toBe(200);
+    const newKeyListResponse = await page.evaluate(async () => {
+      const response = await fetch("/api/api-keys");
+      return { status: response.status, body: await response.json() as { keys?: Array<Record<string, unknown>> } };
+    });
+    expect(newKeyListResponse.status).toBe(200);
+    const newKeyList = newKeyListResponse.body;
+    const rotatedKeys = newKeyList.keys ?? [];
+    expect(JSON.stringify(newKeyList)).not.toContain(rotation.key.token);
+    const rotatedKey = rotatedKeys.find((item) => item.name === "Playwright upload key" && item.revokedAt === null);
+    if (typeof rotatedKey?.id !== "string") throw new Error("Rotated API key was not listed.");
+    const revoked = await page.evaluate(async (id) => {
+      const response = await fetch(`/api/api-keys/${id}`, { method: "PATCH" });
+      return response.status;
+    }, rotatedKey.id);
+    expect(revoked).toBe(200);
+    const rotatedRevokedUse = await page.context().request.get(`/api/v1/documents/${uploadResult.document.id}`, {
+      headers: { authorization: `Bearer ${rotation.key.token}` },
+    });
+    expect(rotatedRevokedUse.status()).toBe(401);
+
+    await page.goto(new URL("/app/settings", authenticatedOrigin).toString());
+    await page.getByRole("button", { name: "Create intake address" }).click();
+    const inboxAddress = await page.getByLabel("Workspace intake address").inputValue();
+    await page.getByLabel("Allowed sender addresses").fill("mail-sender@example.test");
+    await page.getByRole("button", { name: "Save email settings" }).click();
+    await expect(page.getByRole("status")).toContainText("Inbound email settings saved");
+
+    const sendSignedEmail = async (messageId: string, sender: string, extraHeaders = "", attachmentText = true) => {
+      const boundary = `synthetic-${messageId.replace(/[^a-z0-9]/gi, "")}`;
+      const attachmentBody = Buffer.from("%PDF-1.4\nsynthetic email attachment\n%%EOF").toString("base64");
+      const raw = [
+        `From: ${sender}`,
+        `To: ${inboxAddress}`,
+        `Message-ID: <${messageId}@example.test>`,
+        "MIME-Version: 1.0",
+        ...(extraHeaders ? [extraHeaders] : []),
+        `Content-Type: multipart/mixed; boundary="${boundary}"`,
+        "",
+        `--${boundary}`,
+        "Content-Type: text/plain; charset=utf-8",
+        "",
+        "Synthetic ingestion test.",
+        `--${boundary}`,
+        'Content-Type: application/pdf; name="mail-attachment.pdf"',
+        'Content-Disposition: attachment; filename="mail-attachment.pdf"',
+        "Content-Transfer-Encoding: base64",
+        "",
+        attachmentBody,
+        ...(attachmentText ? [
+          `--${boundary}`,
+          'Content-Type: application/zip; name="rejected.zip"',
+          'Content-Disposition: attachment; filename="rejected.zip"',
+          "Content-Transfer-Encoding: base64",
+          "",
+          Buffer.from("PK\u0003\u0004not a valid supported document").toString("base64"),
+        ] : []),
+        `--${boundary}--`,
+        "",
+      ].join("\r\n");
+      const bytes = Buffer.from(raw);
+      const timestamp = String(Math.floor(Date.now() / 1000));
+      return page.context().request.post(new URL("/api/email/inbound", authenticatedOrigin).toString(), {
+        headers: {
+          "content-type": "message/rfc822",
+          "x-tallysync-timestamp": timestamp,
+          "x-tallysync-signature": createInboundEmailSignature(
+            timestamp,
+            bytes,
+            "local-email-webhook-secret-at-least-32-chars",
+          ),
+        },
+        data: bytes,
+      });
+    };
+    const inboundResponse = await sendSignedEmail("email-api-e2e", "mail-sender@example.test");
+    expect(inboundResponse.status()).toBe(202);
+    expect(await inboundResponse.json()).toMatchObject({
+      accepted: true,
+      attachments: [
+        { name: "mail-attachment.pdf", status: "uploaded" },
+        { name: "rejected.zip", status: "failed" },
+      ],
+    });
+    const spoofedSender = await sendSignedEmail("email-spoof-e2e", "spoofed@example.test", "", false);
+    expect(spoofedSender.status()).toBe(202);
+    expect(await spoofedSender.json()).toMatchObject({
+      accepted: false,
+      reason: "sender_not_allowed",
+    });
   } finally {
     if (testWorker) await stopTestWorker(testWorker);
     await getConnectionHealthQueue().removeJobScheduler(`connection-health-${connectionId}`);

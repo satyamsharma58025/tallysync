@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import {
+  boolean,
   integer,
   index,
   jsonb,
@@ -86,6 +87,92 @@ export const memberships = pgTable("memberships", {
   }),
 ]).enableRLS();
 
+export const apiKeys = pgTable("api_keys", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  name: varchar("name", { length: 120 }).notNull(),
+  prefix: varchar("prefix", { length: 48 }).notNull(),
+  tokenHash: varchar("token_hash", { length: 64 }).notNull().unique(),
+  scopes: text("scopes").array().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+  lastUsedIp: varchar("last_used_ip", { length: 45 }),
+  expiresAt: timestamp("expires_at", { withTimezone: true }),
+  revokedAt: timestamp("revoked_at", { withTimezone: true }),
+}, (table) => [
+  index("api_keys_tenant_created_idx").on(table.tenantId, table.createdAt),
+  pgPolicy("api_keys_tenant_read", {
+    to: "docflow_app",
+    for: "select",
+    using: sql`
+      tenant_id = current_setting('app.tenant_id', true)::uuid
+      or token_hash = current_setting('app.api_key_hash', true)
+    `,
+  }),
+  pgPolicy("api_keys_tenant_write", {
+    to: "docflow_app",
+    for: "all",
+    using: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,
+    withCheck: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,
+  }),
+]).enableRLS();
+
+export const emailInboxes = pgTable("email_inboxes", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  address: varchar("address", { length: 320 }).notNull().unique(),
+  allowedSenders: text("allowed_senders").array().notNull().default([]),
+  replyWithStatus: boolean("reply_with_status").notNull().default(false),
+  enabled: boolean("enabled").notNull().default(true),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => [
+  uniqueIndex("email_inboxes_tenant_id_id_idx").on(table.tenantId, table.id),
+  pgPolicy("email_inboxes_tenant_read", {
+    to: "docflow_app",
+    for: "select",
+    using: sql`
+      tenant_id = current_setting('app.tenant_id', true)::uuid
+      or address = current_setting('app.inbound_email_address', true)
+    `,
+  }),
+  pgPolicy("email_inboxes_tenant_write", {
+    to: "docflow_app",
+    for: "all",
+    using: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,
+    withCheck: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,
+  }),
+]).enableRLS();
+
+export const inboundEmailEvents = pgTable("inbound_email_events", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
+  inboxId: uuid("inbox_id").notNull(),
+  providerMessageId: varchar("provider_message_id", { length: 512 }).notNull(),
+  sender: varchar("sender", { length: 320 }).notNull(),
+  rawStorageKey: text("raw_storage_key").notNull(),
+  rawSha256: varchar("raw_sha256", { length: 64 }).notNull(),
+  status: varchar("status", { length: 24 }).notNull(),
+  attachmentResults: jsonb("attachment_results").notNull().default([]),
+  errorCode: varchar("error_code", { length: 120 }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+}, (table) => [
+  uniqueIndex("inbound_email_tenant_message_id_idx").on(table.tenantId, table.providerMessageId),
+  index("inbound_email_tenant_expires_idx").on(table.tenantId, table.expiresAt),
+  foreignKey({
+    name: "inbound_email_tenant_inbox_fk",
+    columns: [table.tenantId, table.inboxId],
+    foreignColumns: [emailInboxes.tenantId, emailInboxes.id],
+  }).onDelete("cascade"),
+  pgPolicy("inbound_email_events_tenant_isolation", {
+    to: "docflow_app",
+    for: "all",
+    using: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,
+    withCheck: sql`tenant_id = current_setting('app.tenant_id', true)::uuid`,
+  }),
+]).enableRLS();
+
 export const invitations = pgTable("invitations", {
   id: uuid("id").primaryKey().defaultRandom(),
   tenantId: uuid("tenant_id").notNull().references(() => tenants.id, { onDelete: "cascade" }),
@@ -145,6 +232,7 @@ export const templates = pgTable("templates", {
   tenantId: uuid("tenant_id").references(() => tenants.id, { onDelete: "cascade" }),
   key: varchar("key", { length: 120 }).notNull(),
   version: integer("version").notNull(),
+  sourceTemplateVersion: integer("source_template_version"),
   jsonSchema: jsonb("json_schema").notNull(),
   rules: jsonb("rules").notNull().default([]),
   status: varchar("status", { length: 24 }).notNull().default("active"),

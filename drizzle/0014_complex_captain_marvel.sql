@@ -1,0 +1,1 @@
+ALTER TABLE "templates" ADD COLUMN "source_template_version" integer;

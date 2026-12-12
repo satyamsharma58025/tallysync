@@ -57,6 +57,7 @@ export default async function TemplatesPage() {
       id: templates.id,
       key: templates.key,
       version: templates.version,
+      sourceTemplateVersion: templates.sourceTemplateVersion,
       jsonSchema: templates.jsonSchema,
       rules: templates.rules,
       status: templates.status,
@@ -71,6 +72,11 @@ export default async function TemplatesPage() {
       .sort((left, right) => right.version - left.version)[0];
     return {
       ...template,
+      upgradeAvailable: template.sourceTemplateVersion !== null
+        && (systemTemplates.find((system) => system.key === template.key)?.version ?? 0)
+          > template.sourceTemplateVersion
+        ? systemTemplates.find((system) => system.key === template.key)?.version ?? null
+        : null,
       versionDiff: previous
         ? {
           previousVersion: previous.version,
@@ -101,6 +107,7 @@ export default async function TemplatesPage() {
           version: template.version,
           schema: template.jsonSchema,
           status: template.status,
+          upgradeAvailable: template.upgradeAvailable,
           versionDiff: template.versionDiff,
         }))}
         canManage={actor.role === "owner" || actor.role === "admin"}

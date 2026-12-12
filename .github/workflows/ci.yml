@@ -43,6 +43,8 @@ jobs:
       SMTP_HOST: localhost
       SMTP_PORT: 1025
       SMTP_FROM: DocFlow <no-reply@docflow.example>
+      INBOUND_EMAIL_DOMAIN: inbound.example.test
+      INBOUND_EMAIL_WEBHOOK_SECRET: local-email-webhook-secret-at-least-32-chars
       S3_ENDPOINT: http://127.0.0.1:9000
       S3_REGION: us-east-1
       S3_BUCKET: documents

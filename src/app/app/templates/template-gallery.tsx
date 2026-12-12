@@ -25,6 +25,7 @@ interface WorkspaceTemplate {
   version: number;
   schema: unknown;
   status: string;
+  upgradeAvailable: number | null;
   versionDiff: {
     previousVersion: number;
     breaking: boolean;
@@ -120,6 +121,45 @@ export function TemplateGallery({
     }
   }
 
+  async function upgradeTemplate(template: WorkspaceTemplate) {
+    setPending(template.id);
+    setError("");
+    setMessage("");
+    try {
+      const response = await fetch(`/api/templates/${encodeURIComponent(template.id)}/upgrade`, {
+        method: "POST",
+      });
+      const result = await response.json() as {
+        template?: { version: number };
+        before?: { f1: number };
+        after?: { f1: number };
+        affectedMappings?: Array<{ connection: string; affectedPaths: string[] }>;
+        error?: string;
+      };
+      if (!response.ok) {
+        const metrics = result.before && result.after
+          ? ` Previous F1: ${(result.before.f1 * 100).toFixed(1)}%; new F1: ${(result.after.f1 * 100).toFixed(1)}%.`
+          : "";
+        throw new Error(`${result.error ?? "Unable to evaluate template upgrade."}${metrics}`);
+      }
+      const affected = result.affectedMappings?.map((mapping) =>
+        `${mapping.connection}: ${mapping.affectedPaths.join(", ")}`,
+      ) ?? [];
+      setMessage(
+        `Upgraded to workspace v${result.template?.version}. Live synthetic F1: `
+        + `${((result.before?.f1 ?? 0) * 100).toFixed(1)}% → ${((result.after?.f1 ?? 0) * 100).toFixed(1)}%.`
+        + (affected.length
+          ? ` Affected mappings remain pinned to the prior version: ${affected.join("; ")}.`
+          : ""),
+      );
+      router.refresh();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Unable to evaluate template upgrade.");
+    } finally {
+      setPending(undefined);
+    }
+  }
+
   async function importTemplate(file: File) {
     setError("");
     setMessage("");
@@ -209,6 +249,19 @@ export function TemplateGallery({
                   <span>{template.status}</span>
                 </div>
                 <p>Private version {template.version}</p>
+                {template.upgradeAvailable !== null && (
+                  <div className="template-upgrade">
+                    <p>Upgrade available: system template v{template.upgradeAvailable}</p>
+                    <button
+                      type="button"
+                      className="filter-reset"
+                      disabled={pending === template.id}
+                      onClick={() => void upgradeTemplate(template)}
+                    >
+                      {pending === template.id ? "Evaluating…" : "Evaluate & upgrade"}
+                    </button>
+                  </div>
+                )}
                 <details>
                   <summary>Preview schema</summary>
                   <pre>{JSON.stringify(template.schema, null, 2)}</pre>

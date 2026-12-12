@@ -23,6 +23,8 @@ export const envSchema = z.object({
   SMTP_USER: z.string().optional(),
   SMTP_PASSWORD: z.string().optional(),
   SMTP_FROM: z.string().min(3).optional(),
+  INBOUND_EMAIL_DOMAIN: z.string().regex(/^[A-Za-z0-9.-]+$/).optional(),
+  INBOUND_EMAIL_WEBHOOK_SECRET: z.string().min(32).optional(),
   CLAMAV_HOST: z.string().min(1).optional(),
   CLAMAV_PORT: z.coerce.number().int().min(1).max(65535).optional(),
   SECRET_MASTER_KEY: z.string().min(32).optional(),
@@ -70,6 +72,13 @@ export const envSchema = z.object({
       code: "custom",
       path: ["AUTH_URL"],
       message: "AUTH_URL is required when email sign-in is enabled.",
+    });
+  }
+  if (Boolean(values.INBOUND_EMAIL_DOMAIN) !== Boolean(values.INBOUND_EMAIL_WEBHOOK_SECRET)) {
+    context.addIssue({
+      code: "custom",
+      path: [values.INBOUND_EMAIL_DOMAIN ? "INBOUND_EMAIL_WEBHOOK_SECRET" : "INBOUND_EMAIL_DOMAIN"],
+      message: "INBOUND_EMAIL_DOMAIN and INBOUND_EMAIL_WEBHOOK_SECRET must be configured together.",
     });
   }
 });

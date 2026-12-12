@@ -12,6 +12,8 @@ import { closeDeliveryQueues } from "../src/queue/delivery";
 import { processExtraction } from "./process-extraction";
 import { createDeliveryWorker } from "./delivery-worker";
 import { createConnectionHealthWorker } from "./connection-health-worker";
+import { createEmailRetentionWorker } from "./email-retention-worker";
+import { closeEmailRetentionQueue } from "../src/queue/email-retention";
 
 const worker = new Worker<ExtractionJobData>(
   EXTRACTION_QUEUE_NAME,
@@ -23,6 +25,7 @@ const worker = new Worker<ExtractionJobData>(
 );
 const deliveryWorker = createDeliveryWorker();
 const connectionHealthWorker = createConnectionHealthWorker();
+const emailRetentionWorker = createEmailRetentionWorker();
 
 async function moveToDeadLetter(job: Job<ExtractionJobData>, failureReason: string) {
   const deadLetterData: DeadLetterJobData = {
@@ -52,8 +55,10 @@ async function shutdown(signal: string) {
   await worker.close();
   await deliveryWorker.close();
   await connectionHealthWorker.close();
+  await emailRetentionWorker.close();
   await getDeadLetterQueue().close();
   await closeConnectionHealthQueue();
+  await closeEmailRetentionQueue();
   await closeDeliveryQueues();
   await closeRedisConnection();
 }

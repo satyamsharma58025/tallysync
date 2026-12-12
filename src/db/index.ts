@@ -41,3 +41,25 @@ export async function withTenant<T>(
     return callback(transaction);
   });
 }
+
+export async function withApiKeyLookup<T>(
+  tokenHash: string,
+  callback: (transaction: TenantTransaction) => Promise<T>,
+): Promise<T> {
+  return getDatabase().transaction(async (transaction) => {
+    await transaction.execute(sql`select set_config('app.tenant_id', '00000000-0000-0000-0000-000000000000', true)`);
+    await transaction.execute(sql`select set_config('app.api_key_hash', ${tokenHash}, true)`);
+    return callback(transaction);
+  });
+}
+
+export async function withEmailInboxLookup<T>(
+  emailAddress: string,
+  callback: (transaction: TenantTransaction) => Promise<T>,
+): Promise<T> {
+  return getDatabase().transaction(async (transaction) => {
+    await transaction.execute(sql`select set_config('app.tenant_id', '00000000-0000-0000-0000-000000000000', true)`);
+    await transaction.execute(sql`select set_config('app.inbound_email_address', ${emailAddress}, true)`);
+    return callback(transaction);
+  });
+}

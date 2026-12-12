@@ -47,6 +47,7 @@ export async function POST(request: Request) {
         tenantId: actor.tenantId,
         key: asset.key,
         version,
+        sourceTemplateVersion: asset.version,
         jsonSchema: asset.schema,
         rules: asset.validationRules,
         status: parsedBody.data.mode === "use" ? "active" : "draft",
