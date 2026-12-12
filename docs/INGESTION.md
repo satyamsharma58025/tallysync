@@ -6,7 +6,7 @@ Signed-in workspace members upload files through the Documents page. The upload 
 
 The document list polls for updated statuses. The optional automatic-detection control classifies a newly uploaded document and queues extraction when a template is selected confidently.
 
-The public REST API accepts multipart uploads at `POST /api/v1/documents` with a `documents:write` API key. It checks content signatures, size, antivirus status (when configured), computes SHA-256, stores under the tenant prefix, and detects duplicates. The returned state is `uploaded`; upload does not itself guarantee that extraction has been scheduled. Status is available at `GET /api/v1/documents/{id}`. API keys can be created, listed, rotated and revoked in workspace Settings.
+The public REST API accepts multipart uploads at `POST /api/v1/documents` with a `documents:write` API key. It checks content signatures, size, antivirus status (when configured), computes SHA-256, stores under the tenant prefix, and detects duplicates. Pass `template` (a key or `auto`) to queue classification/extraction; `deliver: true` requests automatic approval and configured delivery when validation succeeds. The response and `GET /api/v1/documents/{id}` expose the processing stage. Signed completion/failure callbacks can be configured per upload. Uploads without processing options remain stored without extraction. API keys can be created, listed, rotated and revoked in workspace Settings.
 
 ## PDF classification and splitting
 
@@ -39,6 +39,12 @@ Configure exact sender addresses in the workspace allow-list before enabling ing
 
 The receiving endpoint expects the mail provider to deliver and sign RFC822 messages; provider-specific webhook normalization is not currently included. An IMAP polling provider is not implemented.
 
+## Google Drive and OneDrive
+
+Owners and admins can begin OAuth setup with `POST /api/folder-watches/connect`, passing `provider` (`google_drive` or `onedrive`), the selected `folderId` and `folderName`, and optionally a template key/version. The response contains an authorization URL; the browser must complete it in the signed-in session and return to `/api/folder-watches/callback`. Google requests the `drive.file` scope; OneDrive requests delegated `Files.Read` plus `offline_access`. OAuth refresh tokens are encrypted with the tenant data key. Set the Google or Microsoft OAuth client credentials and register `${AUTH_URL}/api/folder-watches/callback` as a redirect URI.
+
+This is an incomplete foundation: folder records are tenant-isolated and OAuth authorization is stored, but provider change polling, file download/ingestion, pause/disconnect controls, and failure notifications are not implemented yet.
+
 ## Not yet available
 
-Google Drive and OneDrive folder watches are not implemented. API uploads create a document record but do not yet trigger extraction or delivery automatically.
+Workflow-level template pins, IMAP polling, and fully operational Drive/OneDrive folder watches are not implemented.
