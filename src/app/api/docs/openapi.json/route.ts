@@ -5,12 +5,14 @@ import {
   publicDocumentListSchema,
   publicDocumentResultSchema,
 } from "@/api-keys/schemas";
+import { apiProcessingOptionsSchema } from "@/api-keys/processing-schema";
 
 const schemas = {
   CreateApiKey: z.toJSONSchema(createApiKeySchema),
   DocumentList: z.toJSONSchema(publicDocumentListSchema),
   DocumentResults: z.toJSONSchema(publicDocumentResultSchema),
   DeliveryEvent: z.toJSONSchema(publicDeliveryEventSchema),
+  ApiProcessingOptions: z.toJSONSchema(apiProcessingOptionsSchema),
 };
 
 const spec = {
@@ -46,7 +48,7 @@ const spec = {
       },
       post: {
         summary: "Upload a document",
-        description: "Multipart upload; MIME type is detected from file bytes. Maximum size is 25 MB.",
+        description: "Multipart upload; MIME type is detected from file bytes. Maximum size is 25 MB. Optional processing fields enqueue classification and extraction.",
         parameters: [{
           in: "header",
           name: "Idempotency-Key",
@@ -60,13 +62,19 @@ const spec = {
               schema: {
                 type: "object",
                 required: ["file"],
-                properties: { file: { type: "string", format: "binary" } },
+                properties: {
+                  file: { type: "string", format: "binary" },
+                  template: { oneOf: [{ type: "string", const: "auto" }, { type: "string", pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$" }] },
+                  deliver: { type: "boolean", default: false },
+                  callbackUrl: { type: "string", format: "uri" },
+                  callbackSecret: { type: "string", minLength: 32, writeOnly: true },
+                },
               },
             },
           },
         },
         responses: {
-          "201": { description: "Document uploaded." },
+          "201": { description: "Document uploaded; optional processing is queued when template is provided." },
           "200": { description: "Duplicate content; existing document returned." },
         },
       },
@@ -86,7 +94,7 @@ const spec = {
       get: {
         summary: "Get document status",
         parameters: [{ in: "path", name: "id", required: true, schema: { type: "string", format: "uuid" } }],
-        responses: { "200": { description: "Document status." }, "404": { description: "Not found." } },
+        responses: { "200": { description: "Document status and public processing stage when processing was requested." }, "404": { description: "Not found." } },
       },
     },
     "/documents/{id}/complete": {
@@ -105,6 +113,10 @@ const spec = {
                   contentType: { type: "string" },
                   size: { type: "integer", maximum: 26214400 },
                   sha256: { type: "string", pattern: "^[a-fA-F0-9]{64}$" },
+                  template: { oneOf: [{ type: "string", const: "auto" }, { type: "string", pattern: "^[A-Za-z0-9][A-Za-z0-9._-]{0,119}$" }] },
+                  deliver: { type: "boolean", default: false },
+                  callbackUrl: { type: "string", format: "uri" },
+                  callbackSecret: { type: "string", minLength: 32, writeOnly: true },
                 },
               },
             },

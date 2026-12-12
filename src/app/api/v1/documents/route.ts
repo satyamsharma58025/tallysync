@@ -4,6 +4,12 @@ import { DeleteObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3";
 import { and, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { apiKeyErrorResponse, authenticateApiKey } from "@/api-keys/auth";
+import {
+  ApiProcessingConfigurationError,
+  makeApiProcessingMetadata,
+} from "@/api-keys/processing";
+import { parseMultipartApiProcessingOptions } from "@/api-keys/processing-schema";
+import { enqueueApiProcessing } from "@/queue/api-processing";
 import { getRedisConnection } from "@/queue/connection";
 import { withTenant } from "@/db";
 import { auditEvents, documents } from "@/db/schema";
@@ -54,6 +60,7 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   let uploadedKey: string | undefined;
   let storage: Awaited<ReturnType<typeof getObjectStorage>> | undefined;
+  let documentPersisted = false;
   let idempotencyRedisKey: string | undefined;
   let idempotencyLock = false;
   try {
@@ -61,6 +68,10 @@ export async function POST(request: Request) {
     const form = await request.formData();
     const file = form.get("file");
     if (!(file instanceof File)) return Response.json({ error: "Provide a multipart file field." }, { status: 400 });
+    const processingOptions = parseMultipartApiProcessingOptions(form);
+    if (!processingOptions.success) {
+      return Response.json({ error: "Invalid template, delivery or callback options." }, { status: 400 });
+    }
     if (file.size < 1 || file.size > MAX_UPLOAD_BYTES) {
       return Response.json({ error: "File must be between 1 byte and 25 MB." }, { status: 413 });
     }
@@ -127,6 +138,11 @@ export async function POST(request: Request) {
       return Response.json(body);
     }
     const documentId = randomUUID();
+    const apiProcessing = await makeApiProcessingMetadata(
+      key.tenantId,
+      documentId,
+      processingOptions.data,
+    );
     const objectKey = `${key.tenantId}/${documentId}`;
     uploadedKey = objectKey;
     storage = await getObjectStorage();
@@ -145,7 +161,12 @@ export async function POST(request: Request) {
         status: "uploaded",
         storageKey: objectKey,
         sha256,
-        metadata: { contentType, size: bytes.byteLength, ingestion: "public_api" },
+        metadata: {
+          contentType,
+          size: bytes.byteLength,
+          ingestion: "public_api",
+          ...(apiProcessing ? { apiProcessing } : {}),
+        },
       }).onConflictDoNothing({ target: [documents.tenantId, documents.sha256] })
         .returning({
           id: documents.id,
@@ -174,6 +195,7 @@ export async function POST(request: Request) {
       )).limit(1);
     });
     if (!created) throw new Error("Document insert did not return a row.");
+    documentPersisted = created.id === documentId;
     if (created.id !== documentId) {
       await storage.client.send(new DeleteObjectCommand({
         Bucket: storage.bucket,
@@ -191,8 +213,20 @@ export async function POST(request: Request) {
       }
       return Response.json(body);
     }
+    let processing: { jobId: string; duplicate: boolean } | undefined;
+    if (apiProcessing) {
+      try {
+        processing = await enqueueApiProcessing({ tenantId: key.tenantId, documentId });
+      } catch (error) {
+        await withTenant(key.tenantId, (tx) =>
+          tx.update(documents).set({ status: "failed" }).where(eq(documents.id, documentId)),
+        );
+        throw error;
+      }
+    }
     const body = {
       document: { ...created, createdAt: created.createdAt.toISOString() },
+      ...(processing ? { processing: { status: "queued", ...processing } } : {}),
     };
     if (idempotencyRedisKey && idempotencyLock) {
       await getRedisConnection().set(idempotencyRedisKey, JSON.stringify({
@@ -212,7 +246,7 @@ export async function POST(request: Request) {
         console.error("Unable to release failed API idempotency claim.", cleanupError);
       }
     }
-    if (uploadedKey && storage) {
+    if (uploadedKey && storage && !documentPersisted) {
       try {
         await storage.client.send(new DeleteObjectCommand({ Bucket: storage.bucket, Key: uploadedKey }));
       } catch (cleanupError) {
@@ -224,6 +258,13 @@ export async function POST(request: Request) {
     }
     if (error instanceof AntivirusUnavailableError || error instanceof StorageNotConfiguredError) {
       return Response.json({ error: error.message }, { status: 503 });
+    }
+    if (error instanceof ApiProcessingConfigurationError) {
+      return Response.json({ error: error.message }, { status: error.status });
+    }
+    if (documentPersisted) {
+      console.error("Unable to enqueue public API processing.", error);
+      return Response.json({ error: "Document was uploaded, but processing could not be queued." }, { status: 503 });
     }
     return apiKeyErrorResponse(error);
   }

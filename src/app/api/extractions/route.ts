@@ -1,12 +1,10 @@
 import { z } from "zod";
-import { and, eq } from "drizzle-orm";
-import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
 import { AuthorizationError, requireRole } from "@/auth/authorization";
 import { withTenant } from "@/db";
-import { documents, extractionRuns, templates } from "@/db/schema";
+import { documents, extractionRuns } from "@/db/schema";
 import { env } from "@/env";
-import { EXTRACTION_PROMPT_VERSION } from "@/extraction/pipeline";
-import { getExtractionQueue, makeExtractionJobId } from "@/queue/extraction";
+import { enqueueExtractionForDocument, ExtractionEnqueueError } from "@/extraction/enqueue";
 
 const requestSchema = z.object({
   documentId: z.uuid(),
@@ -33,121 +31,20 @@ export async function POST(request: Request) {
     }
     queuedDocumentId = parsed.data.documentId;
 
-    const [document] = await withTenant(actor.tenantId, (tx) =>
-      tx.select({
-        id: documents.id,
-        sha256: documents.sha256,
-      }).from(documents).where(eq(documents.id, parsed.data.documentId)).limit(1),
+    const result = await enqueueExtractionForDocument(
+      actor.tenantId,
+      parsed.data.documentId,
+      parsed.data.templateId,
     );
-    if (!document) return Response.json({ error: "Document not found." }, { status: 404 });
-
-    const [template] = await withTenant(actor.tenantId, (tx) =>
-      tx.select({
-        id: templates.id,
-        key: templates.key,
-        version: templates.version,
-        status: templates.status,
-      }).from(templates)
-        .where(eq(templates.id, parsed.data.templateId))
-        .limit(1),
-    );
-    if (!template || template.status !== "active") {
-      return Response.json({ error: "Template not found." }, { status: 404 });
-    }
-
-    let [run] = await withTenant(actor.tenantId, (tx) =>
-      tx.select({
-        id: extractionRuns.id,
-        status: extractionRuns.status,
-      }).from(extractionRuns)
-        .where(and(
-          eq(extractionRuns.documentId, document.id),
-          eq(extractionRuns.templateId, template.id),
-          eq(extractionRuns.templateVersion, template.version),
-        ))
-        .limit(1),
-    );
-    if (!run) {
-      const [created] = await withTenant(actor.tenantId, (tx) =>
-        tx.insert(extractionRuns).values({
-          id: randomUUID(),
-          tenantId: actor.tenantId,
-          documentId: document.id,
-          templateId: template.id,
-          templateVersion: template.version,
-          provider: "anthropic",
-          model: env.CLAUDE_MODEL ?? "claude-sonnet-4-6",
-          promptVersion: EXTRACTION_PROMPT_VERSION,
-          status: "queued",
-        }).onConflictDoNothing({
-          target: [
-            extractionRuns.tenantId,
-            extractionRuns.documentId,
-            extractionRuns.templateId,
-            extractionRuns.templateVersion,
-          ],
-        }).returning({
-          id: extractionRuns.id,
-          status: extractionRuns.status,
-        }),
-      );
-      run = created ?? (await withTenant(actor.tenantId, (tx) =>
-        tx.select({
-          id: extractionRuns.id,
-          status: extractionRuns.status,
-        }).from(extractionRuns)
-          .where(and(
-            eq(extractionRuns.documentId, document.id),
-            eq(extractionRuns.templateId, template.id),
-            eq(extractionRuns.templateVersion, template.version),
-          ))
-          .limit(1),
-      ))[0];
-    }
-    if (!run) throw new Error("Unable to create or locate the extraction run.");
-    if (["completed", "needs_review", "approved", "rejected"].includes(run.status)) {
-      return Response.json({ runId: run.id, status: run.status, duplicate: true }, { status: 202 });
-    }
-    const runId = run.id;
-    queuedRunId = runId;
-    if (run.status === "failed") {
-      await withTenant(actor.tenantId, (tx) =>
-        tx.update(extractionRuns).set({ status: "queued", error: null })
-          .where(eq(extractionRuns.id, runId)),
-      );
-    }
-    await withTenant(actor.tenantId, (tx) =>
-      tx.update(documents)
-        .set({ status: run.status === "processing" ? "processing" : "queued" })
-        .where(eq(documents.id, document.id)),
-    );
-
-    const jobData = {
-      tenantId: actor.tenantId,
-      runId,
-      documentId: document.id,
-      fileHash: document.sha256,
-      templateId: template.id,
-      templateKey: template.key,
-      templateVersion: template.version,
-    };
-    const jobId = makeExtractionJobId(jobData);
-    const queue = getExtractionQueue();
-    const existing = await queue.getJob(jobId);
-    if (existing && await existing.getState() === "failed") {
-      await existing.retry("failed");
-    } else if (!existing) {
-      await queue.add("extract", jobData, { jobId });
-    }
-
+    queuedRunId = result.runId;
     return Response.json({
-      jobId,
-      runId,
-      status: "queued",
-      duplicate: Boolean(existing),
+      ...result,
     }, { status: 202 });
   } catch (error) {
     if (error instanceof AuthorizationError) {
+      return Response.json({ error: error.message }, { status: error.status });
+    }
+    if (error instanceof ExtractionEnqueueError) {
       return Response.json({ error: error.message }, { status: error.status });
     }
     const failedRunId = queuedRunId;

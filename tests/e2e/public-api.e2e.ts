@@ -39,6 +39,35 @@ test("API key uploads, idempotency, presigned completion and result retrieval wo
     expect(await replay.json()).toEqual(await firstUpload.json());
     const uploadResult = await firstUpload.json() as { document: { id: string } };
 
+    const processingUpload = await page.context().request.post(
+      new URL("/api/v1/documents", origin).toString(),
+      {
+        headers: { authorization: `Bearer ${token}` },
+        multipart: {
+          template: "invoice",
+          deliver: "false",
+          file: {
+            name: "api-processing-e2e.pdf",
+            mimeType: "application/pdf",
+            buffer: Buffer.from("%PDF-1.4\n% queued API processing test\n%%EOF"),
+          },
+        },
+      },
+    );
+    expect(processingUpload.status()).toBe(201);
+    const processingUploadBody = await processingUpload.json() as {
+      document: { id: string };
+      processing: { status: string };
+    };
+    expect(processingUploadBody.processing.status).toBe("queued");
+    const processingStatus = await page.context().request.get(
+      new URL(`/api/v1/documents/${processingUploadBody.document.id}`, origin).toString(),
+      { headers: { authorization: `Bearer ${token}` } },
+    );
+    expect(await processingStatus.json()).toMatchObject({
+      document: { processing: { stage: "queued", template: "invoice", deliver: false } },
+    });
+
     const runId = randomUUID();
     await admin`insert into extraction_runs
       (id, tenant_id, document_id, template_id, template_version, provider, model, prompt_version, status)

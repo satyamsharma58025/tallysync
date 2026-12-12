@@ -31,7 +31,27 @@ describe("public API OpenAPI contract", () => {
       "DocumentList",
       "DocumentResults",
       "DeliveryEvent",
+      "ApiProcessingOptions",
     ]));
+    const uploadSchema = (spec.paths["/documents"].post as {
+      requestBody: { content: { "multipart/form-data": { schema: { properties: Record<string, unknown> } } } };
+    }).requestBody.content["multipart/form-data"].schema;
+    expect(uploadSchema.properties).toEqual(expect.objectContaining({
+      file: expect.any(Object),
+      template: expect.any(Object),
+      deliver: expect.any(Object),
+      callbackUrl: expect.any(Object),
+      callbackSecret: expect.any(Object),
+    }));
+    const completeSchema = (spec.paths["/documents/{id}/complete"].post as {
+      requestBody: { content: { "application/json": { schema: { properties: Record<string, unknown> } } } };
+    }).requestBody.content["application/json"].schema;
+    expect(completeSchema.properties).toEqual(expect.objectContaining({
+      template: expect.any(Object),
+      deliver: expect.any(Object),
+      callbackUrl: expect.any(Object),
+      callbackSecret: expect.any(Object),
+    }));
     expect(apiKeyScopes).toEqual([
       "documents:write",
       "documents:read",

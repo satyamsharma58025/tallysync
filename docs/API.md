@@ -21,14 +21,16 @@ Send credentials using `Authorization: Bearer ts_live_…`. Do not put keys in U
 
 `POST /api/v1/documents` requires `documents:write` and accepts `multipart/form-data` with a `file` field. Maximum size is 25 MB. MIME type is detected from file bytes, then size, SHA-256 and configured antivirus checks run before tenant-prefixed object storage. Repeated content in the same workspace returns the existing document as `duplicate`.
 
-An upload creates a document in `uploaded` state. It does **not** currently guarantee extraction scheduling; use the signed-in classification/extraction flow until API-triggered processing is implemented. Multipart uploads accept an `Idempotency-Key` header to safely replay a request.
+To start processing as part of the upload, include `template` as an active template key or `auto`. The auto option classifies the document against enabled tenant and system templates; uncertain classifications remain in `needs_template` for review. Processing is queued and the response includes its job ID. `deliver` defaults to `false`; when set to `true`, only an extraction completed without validation issues is auto-approved and routed to configured mappings. Results that need review are not automatically delivered.
 
-For direct-to-storage uploads, call `POST /api/v1/documents/upload-url` with the same file metadata. It returns a five-minute signed `PUT` URL, the document ID, and the exact headers required for the object upload. Send the bytes to that URL, then call `POST /api/v1/documents/{id}/complete` with the same metadata. Completion validates the stored bytes, detected MIME type, size and SHA-256 before creating the document record.
+Optionally provide both `callbackUrl` and `callbackSecret` to receive signed processing-completion, failure, or `needs_template` events. Callback URLs must use HTTPS and resolve to public addresses; redirects are constrained by the existing outbound-request protections. The callback secret must contain at least 32 characters and is encrypted at rest. Callbacks are retried independently from extraction up to eight times with exponential backoff. Requests include `x-tallysync-timestamp`, `x-tallysync-signature: t=<unix-seconds>,v1=<HMAC-SHA256>`, and an idempotency key. Verify the signature over `<timestamp>.<raw JSON body>` and deduplicate by `eventId`.
+
+Multipart uploads accept an `Idempotency-Key` header to safely replay a request. For direct-to-storage uploads, call `POST /api/v1/documents/upload-url` with file metadata. It returns a five-minute signed `PUT` URL, the document ID, and the exact headers required for the object upload. Send the bytes to that URL, then call `POST /api/v1/documents/{id}/complete` with the same metadata and optional processing fields (`template`, `deliver`, `callbackUrl`, `callbackSecret`). Completion validates the stored bytes, detected MIME type, size and SHA-256 before creating the document record and scheduling processing.
 
 ### Document list and status
 
 - `GET /api/v1/documents?page=1&pageSize=25&status=uploaded` requires `documents:read`.
-- `GET /api/v1/documents/{id}` requires `documents:read`.
+- `GET /api/v1/documents/{id}` requires `documents:read`. If processing was requested, its response includes the current stage (`queued`, `classifying`, `extracting`, `needs_review`, `delivering`, `delivery_queued`, `completed`, or `failed`) without exposing callback credentials.
 
 ### Results
 
@@ -48,4 +50,4 @@ For direct-to-storage uploads, call `POST /api/v1/documents/upload-url` with the
 
 Errors use a JSON `error` message. `401` means missing, invalid, expired or revoked credentials; `403` means insufficient scope; `429` means the per-key request limit was exceeded; `503` indicates a required service is unavailable. The try-it console sends a key only to the same-origin API and does not save it, but use it only in a trusted browser session.
 
-Drive/OneDrive folder-watch OAuth, outbound delivery webhooks, API-key per-scope rate settings, and API-triggered extraction are not yet available.
+Drive/OneDrive folder-watch OAuth, IMAP polling, and API-key per-scope rate settings are not yet available.
